@@ -121,10 +121,12 @@ export function formatCourseForDoctor(db, course, includeLectures = false) {
 }
 
 /** GET /doctor/assignments */
-export function handleDoctorAssignments(db, user) {
+export function handleDoctorAssignments(db, user, query) {
   const myCourseIds = doctorCourseIds(db, user.id);
+  const courseId = query?.get("course_id");
+  if (courseId && !myCourseIds.includes(courseId)) return err403();
   const assignments = db.assignments
-    .filter((a) => myCourseIds.includes(a.course_id))
+    .filter((a) => myCourseIds.includes(a.course_id) && (!courseId || a.course_id === courseId))
     .map((a) => formatAssignmentForDoctor(db, a));
   return ok(assignments);
 }
@@ -173,7 +175,18 @@ export function handleDoctorCreateLecture(db, user, body) {
   if (!doctorOwnsCourse(db, user.id, body.course_id)) return err403();
 
   const currentLectures = db.lectures.filter((l) => l.course_id === body.course_id);
-  const nextNumber = currentLectures.length + 1;
+  if (currentLectures.some((lecture) =>
+    lecture.title.trim().toLowerCase() === String(body.title).trim().toLowerCase()
+  )) {
+    return err422({ title: "Lecture name already exists in this course." });
+  }
+  if (body.number !== undefined && body.number !== null &&
+      currentLectures.some((lecture) => lecture.number === Number(body.number))) {
+    return err422({ number: "Lecture number already exists in this course." });
+  }
+  const nextNumber = currentLectures.length
+    ? Math.max(...currentLectures.map((lecture) => lecture.number)) + 1
+    : 1;
 
   const lec = {
     id: generateId("lec"),
@@ -195,6 +208,22 @@ export function handleDoctorUpdateLecture(db, user, lectureId, body) {
   if (!lecture) return err404("Lecture");
   if (!doctorOwnsCourse(db, user.id, lecture.course_id)) return err403();
   if (body?.title !== undefined && !body.title.trim()) return err422({ title: "Lecture title cannot be empty." });
+  if (body?.title !== undefined) {
+    const duplicateTitle = db.lectures.some((item) =>
+      item.id !== lectureId &&
+      item.course_id === lecture.course_id &&
+      item.title.trim().toLowerCase() === body.title.trim().toLowerCase()
+    );
+    if (duplicateTitle) return err422({ title: "Lecture name already exists in this course." });
+  }
+  if (body?.number !== undefined) {
+    const duplicateNumber = db.lectures.some((item) =>
+      item.id !== lectureId &&
+      item.course_id === lecture.course_id &&
+      item.number === Number(body.number)
+    );
+    if (duplicateNumber) return err422({ number: "Lecture number already exists in this course." });
+  }
   ["title", "number", "date", "material_url"].forEach((field) => {
     if (body?.[field] !== undefined) lecture[field] = field === "title" ? body[field].trim() : body[field];
   });
@@ -294,12 +323,14 @@ export function handleDoctorGradeSubmission(db, user, submissionId, body) {
 }
 
 /** GET /doctor/quizzes */
-export function handleDoctorQuizzes(db, user) {
+export function handleDoctorQuizzes(db, user, query) {
   const myCourseIds = doctorCourseIds(db, user.id);
+  const courseId = query?.get("course_id");
+  if (courseId && !myCourseIds.includes(courseId)) return err403();
   const now = getNow();
   return ok(
     db.quizzes
-      .filter((q) => myCourseIds.includes(q.course_id))
+      .filter((q) => myCourseIds.includes(q.course_id) && (!courseId || q.course_id === courseId))
       .map((q) => formatQuizForDoctor(db, q, now))
   );
 }

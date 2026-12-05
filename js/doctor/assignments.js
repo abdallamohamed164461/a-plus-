@@ -17,6 +17,7 @@ import { showToast } from "../components/toast.js";
 const root = document.getElementById("page-content");
 let assignments = [];
 let courses = [];
+let selectedCourseId = "";
 
 /** Mounts the doctor's shell and loads their courses and assignments. */
 async function start() {
@@ -42,11 +43,26 @@ function renderAssignments() {
   const page = document.createElement("section");
   page.className = "page-stack";
   const form = createAssignmentForm();
+  const filter = createFormField({
+    label: STRINGS.assignments.courseId,
+    name: "course",
+    options: [
+      { value: "", text: "All courses" },
+      ...courses.map((course) => ({ value: course.id, text: `${course.code} — ${course.title}` })),
+    ],
+  });
+  const select = filter.querySelector("select");
+  select.value = selectedCourseId;
+  select.addEventListener("change", () => {
+    selectedCourseId = select.value;
+    renderAssignments();
+  });
   const list = document.createElement("div");
   list.className = "card-list assignment-card-list";
-  if (!assignments.length) list.append(createEmptyState(STRINGS.assignments.noCourseAssignments));
-  assignments.forEach((assignment, index) => list.append(createAssignmentCard(assignment, index)));
-  page.append(form, list);
+  const visible = assignments.filter((assignment) => !selectedCourseId || assignment.course_id === selectedCourseId);
+  if (!visible.length) list.append(createEmptyState(STRINGS.assignments.noCourseAssignments));
+  visible.forEach((assignment, index) => list.append(createAssignmentCard(assignment, index)));
+  page.append(form, filter, list);
   root.append(page);
 }
 

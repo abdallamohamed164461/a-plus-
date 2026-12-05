@@ -44,6 +44,8 @@ let sentMessages = [];
 let receivedMessages = [];
 let students = [];
 let selectedCourseId = "";
+let selectedSentCourseId = "";
+let selectedReceivedCourseId = "";
 let selectedReceivedId = null;
 let activeTab = requestedMessageId ? "received" : "compose";
 
@@ -59,12 +61,14 @@ async function start() {
 /** Loads sent outbox, received inbox, and owned course options. */
 async function loadData() {
   try {
-    [courses, sentMessages, receivedMessages] = await Promise.all([
-      getDoctorCourses(),
-      getDoctorMessages(),
-      getDoctorInbox(),
-    ]);
+    courses = await getDoctorCourses();
     selectedCourseId ||= courses[0]?.id || "";
+    selectedSentCourseId ||= selectedCourseId;
+    selectedReceivedCourseId ||= selectedCourseId;
+    [sentMessages, receivedMessages] = await Promise.all([
+      getDoctorMessages(selectedSentCourseId),
+      getDoctorInbox(selectedReceivedCourseId),
+    ]);
     if (selectedCourseId) {
       students = await getDoctorStudents(selectedCourseId);
     }
@@ -165,7 +169,7 @@ function createComposeForm() {
     options: [{ value: "", text: STRINGS.messages.selectStudents }],
   });
   const recipientSelect = recipientField.querySelector("select");
-  recipientSelect.multiple = true;
+  recipientSelect.multiple = false;
   recipientSelect.disabled = true;
   recipientSelect.setAttribute("aria-label", STRINGS.messages.selectedStudents);
   updateRecipientOptions(recipientSelect);
@@ -241,6 +245,21 @@ function updateRecipientOptions(select) {
   });
 }
 
+/** Creates a course filter for sent or received doctor messages. */
+function createMessageCourseFilter(value, onChange) {
+  const field = createFormField({
+    label: STRINGS.messages.course,
+    name: "message_course",
+    options: [
+      ...courses.map((course) => ({ value: course.id, text: `${course.code} — ${course.title}` })),
+    ],
+  });
+  const select = field.querySelector("select");
+  select.value = value;
+  select.addEventListener("change", () => onChange(select.value));
+  return field;
+}
+
 /* ---------- 2. Sent Section ---------- */
 
 /** Renders the list of sent broadcasts grouped by date and subject. */
@@ -250,18 +269,26 @@ function createSentView() {
 
   const historyTitle = document.createElement("h3");
   historyTitle.textContent = STRINGS.messages.sentList;
+  const filter = createMessageCourseFilter(selectedSentCourseId, (value) => {
+    selectedSentCourseId = value;
+    getDoctorMessages(value).then((messages) => {
+      sentMessages = messages;
+      renderView();
+    }).catch((error) => showToast(error.message || STRINGS.messages.loadError, { kind: "error" }));
+  });
 
   const list = document.createElement("div");
   list.className = "card-list";
 
-  const grouped = groupMessages(sentMessages);
+  const visible = sentMessages.filter((message) => !selectedSentCourseId || message.course_id === selectedSentCourseId);
+  const grouped = groupMessages(visible);
   if (!grouped.length) {
     list.append(createEmptyState(STRINGS.messages.noMessages));
   } else {
     grouped.forEach((message) => list.append(createSentMessageCard(message)));
   }
 
-  container.append(historyTitle, list);
+  container.append(historyTitle, filter, list);
   return container;
 }
 
@@ -311,30 +338,42 @@ function createSentMessageCard(message) {
 
 /** Renders the 2-pane received messages interface (list and message details). */
 function createReceivedView() {
+  const wrapper = document.createElement("div");
+  wrapper.className = "page-stack";
+  const filter = createMessageCourseFilter(selectedReceivedCourseId, (value) => {
+    selectedReceivedCourseId = value;
+    selectedReceivedId = null;
+    getDoctorInbox(value).then((messages) => {
+      receivedMessages = messages;
+      renderView();
+    }).catch((error) => showToast(error.message || STRINGS.messages.loadError, { kind: "error" }));
+  });
   const panes = document.createElement("div");
   panes.className = "inbox-panes";
 
+  const visible = receivedMessages.filter((message) => !selectedReceivedCourseId || message.course_id === selectedReceivedCourseId);
   panes.append(
-    createReceivedList(),
-    createReceivedDetail(receivedMessages.find((m) => m.id === selectedReceivedId))
+    createReceivedList(visible),
+    createReceivedDetail(visible.find((m) => m.id === selectedReceivedId))
   );
 
-  return panes;
+  wrapper.append(filter, panes);
+  return wrapper;
 }
 
 /** Creates the scrollable list of received messages. */
-function createReceivedList() {
+function createReceivedList(receivedRows = receivedMessages) {
   const list = document.createElement("div");
   list.className = "message-list";
   list.setAttribute("role", "list");
   list.setAttribute("aria-label", STRINGS.messages.tabReceived);
 
-  if (!receivedMessages.length) {
+  if (!receivedRows.length) {
     list.append(createEmptyState(STRINGS.messages.noReceivedMessages));
     return list;
   }
 
-  receivedMessages.forEach((message) => {
+  receivedRows.forEach((message) => {
     list.append(createReceivedButton(message));
   });
 

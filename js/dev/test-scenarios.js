@@ -1605,6 +1605,8 @@ export const SCENARIOS = [
       const reports = mockServerHandle("GET", "/dean/reports?period=all_time", null, token);
       assertEqual(reports.status, 200, "Dean reports returns 200");
       assert(reports.data.attendance.length === mockDb.load().courses.length, "Report has one attendance row per course");
+      assert(reports.data.submissions_and_grades.every((row) => row.max_grade === null || Number.isFinite(Number(row.max_grade))), "Submission reports include a valid max grade");
+      assert(reports.data.doctor_ratings.every((row) => Number.isInteger(row.doctor_rating_count) && row.doctor_rating_count >= 0), "Doctor rating count equals the number of submitted ratings");
       assertEqual(mockServerHandle("GET", "/dean/analytics?period=bad", null, token).status, 422, "Invalid period is rejected");
       clearFakeClock();
     },

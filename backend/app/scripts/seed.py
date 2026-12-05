@@ -290,6 +290,7 @@ def _insert_seed_records(db: Session, data: dict[str, Any], *, merge: bool) -> N
                 target_type=item["target_type"],
                 target_id=item["target_id"],
                 course_id=item.get("course_id"),
+                lecture_id=item.get("lecture_id"),
                 score=int(item["score"]),
                 comment=item.get("comment"),
                 created_at=_parse_dt(item["created_at"]),

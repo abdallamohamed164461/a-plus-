@@ -5,6 +5,7 @@
 
 /* 1. DESIGN TOKENS – imported from shared tokens.css */
 @import "./tokens.css";
+@import "./splash.css";
 
 /* 2. BASE */
 *, *::before, *::after { box-sizing: border-box; }

@@ -7,7 +7,7 @@ import {
   handleStudentDashboard, handleStudentCourses, handleStudentCourse, handleStudentAssignments, handleStudentAssignment, handleStudentSubmitAssignment, handleStudentQuizzes, handleStudentQuiz, handleStudentAttemptQuiz,
 } from "../handlers/student-academic-handlers.js";
 import {
-  handleStudentAttendance, handleStudentTodos, handleCreateTodo, handleUpdateTodo, handleDeleteTodo, handleStudentPoints, handleStudentRoadmaps, handleStudentInbox, handleMarkMessageRead, handleStudentUnreadCount, handleStudentProfile, handleStudentRating,
+  handleStudentAttendance, handleStudentTodos, handleCreateTodo, handleUpdateTodo, handleDeleteTodo, handleStudentPoints, handleStudentRoadmaps, handleStudentInbox, handleMarkMessageRead, handleStudentUnreadCount, handleStudentProfile, handleStudentGetRatings, handleStudentRating,
 } from "../handlers/student-engagement-handlers.js";
 
 /** Returns this domain's method, path, handler, and allowed-role definitions. */
@@ -33,6 +33,7 @@ export function getRoutes() {
     ["GET", /^\/student\/inbox$/, (db, u) => handleStudentInbox(db, u), ["student"]],
     ["PUT", /^\/student\/inbox\/([^/]+)\/read$/, (db, u, p) => handleMarkMessageRead(db, u, p[1]), ["student"]],
     ["GET", /^\/student\/profile$/, (db, u) => handleStudentProfile(db, u), ["student"]],
+    ["GET", /^\/student\/ratings$/, (db, u) => handleStudentGetRatings(db, u), ["student"]],
     ["POST", /^\/student\/ratings$/, (db, u, _p, b) => handleStudentRating(db, u, b), ["student"]],
   ];
 }

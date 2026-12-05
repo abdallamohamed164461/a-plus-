@@ -280,6 +280,9 @@ class Message(IdModel):
     course_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
     )
+    lecture_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("lectures.id", ondelete="SET NULL"), nullable=True
+    )
     type: Mapped[str] = mapped_column(
         Enum("warning", "notice", "suggestion", "system", name="message_type", native_enum=False, length=20),
         nullable=False,
@@ -357,6 +360,9 @@ class Rating(IdModel):
     target_id: Mapped[str] = mapped_column(String(36), nullable=False)
     course_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
+    )
+    lecture_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("lectures.id", ondelete="SET NULL"), nullable=True
     )
     score: Mapped[int] = mapped_column(Integer, nullable=False)
     comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

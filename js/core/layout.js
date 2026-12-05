@@ -25,6 +25,35 @@ import { getAdminUnreadCount, getAdminInbox } from "../api/admin-api.js";
 import { getDeanUnreadCount, getDeanInbox } from "../api/dean-api.js";
 import { requireAuth } from "./auth-guard.js";
 import { listenForChanges } from "../mock/mock-db.js";
+import { showSplash } from "./splash.js";
+import { getDashboardSummary, getProfile as getStudentProfile } from "../api/student-api.js";
+import { getDoctorDashboardSummary, getDoctorProfile } from "../api/doctor-api.js";
+import { getAdminDashboard, getAdminProfile } from "../api/admin-api.js";
+import { getDeanOverview, getDeanProfile } from "../api/dean-api.js";
+
+/** Creates real profile/dashboard loading steps for the shared role layout. */
+function createLayoutSplashSteps(role) {
+  let profileRun = () => Promise.resolve();
+  let dashboardRun = () => Promise.resolve();
+  if (role === "student") {
+    profileRun = getStudentProfile;
+    dashboardRun = getDashboardSummary;
+  } else if (role === "doctor") {
+    profileRun = getDoctorProfile;
+    dashboardRun = getDoctorDashboardSummary;
+  } else if (role === "department_admin") {
+    profileRun = getAdminProfile;
+    dashboardRun = getAdminDashboard;
+  } else if (role === "super_admin") {
+    profileRun = getDeanProfile;
+    dashboardRun = getDeanOverview;
+  }
+  return [
+    { name: "checkingSession", target: 12, statusMessage: STRINGS.splash.steps.checkingSession, run: () => Promise.resolve() },
+    { name: "loadingProfile", target: 48, statusMessage: STRINGS.splash.steps.loadingProfile, run: profileRun },
+    { name: "preparingDashboard", target: 90, statusMessage: STRINGS.splash.steps.preparingDashboard, run: dashboardRun },
+  ];
+}
 
 /**
  * Initializes and mounts the shared navigation shell.
@@ -226,6 +255,9 @@ export function initLayout({ role = "student", navItems = [], activePage = "", p
   // 3. Load Dynamic Data (Unread Count & Notifications)
   loadDynamicBadges(role);
   loadNotificationDropdown(role);
+
+  // Show once per browser session for direct role-page entry.
+  showSplash({ steps: createLayoutSplashSteps(role) });
 
   // 4. Cross-tab synchronization: refresh badges & notifications when DB updates
   listenForChanges(() => {

@@ -102,6 +102,11 @@ class RecordAttendanceRequest(BaseModel):
     records: list[AttendanceEntry]
 
 
+class UpdateAttendanceRequest(BaseModel):
+    date: dt_date | None = None
+    records: list[AttendanceEntry]
+
+
 class GrantBonusRequest(BaseModel):
     points: int = Field(..., ge=1, le=1000)
     description: str = Field(default="Doctor bonus points", min_length=1, max_length=200)
@@ -341,10 +346,13 @@ def get_pending_count(
 
 @router.get("/assignments")
 def get_assignments(
+    course_id: str | None = Query(default=None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
     courses = db.scalars(select(Course).where(Course.doctor_id == user.id)).all()
+    if course_id:
+        courses = [course for course in courses if course.id == course_id]
     course_map = {c.id: c for c in courses}
     if not course_map:
         return []
@@ -358,6 +366,32 @@ def get_assignments(
     for a in assignments:
         subs = db.scalars(select(Submission).where(Submission.assignment_id == a.id)).all()
         c = course_map.get(a.course_id)
+        submission_rows = []
+        for sub in subs:
+            student = db.get(User, sub.student_id)
+            submission_rows.append({
+                "id": sub.id,
+                "student_id": sub.student_id,
+                "student_name": student.full_name if student else "",
+                "content": sub.content,
+                "submitted_at": _iso(sub.submitted_at),
+                "is_late": sub.is_late,
+                "ai_score_out_of_10": float(sub.ai_score_out_of_10) if sub.ai_score_out_of_10 is not None else None,
+                "ai_score": float(sub.ai_score_out_of_10) if sub.ai_score_out_of_10 is not None else None,
+                "ai_evaluation": {
+                    "score_out_of_10": float(sub.ai_score_out_of_10) if sub.ai_score_out_of_10 is not None else 0,
+                    "feedback_summary": sub.ai_feedback or "",
+                    "confidence": float(sub.ai_confidence) if sub.ai_confidence is not None else 0,
+                },
+                "ai_feedback": sub.ai_feedback,
+                "ai_confidence": float(sub.ai_confidence) if sub.ai_confidence is not None else None,
+                "ai_criteria": sub.ai_criteria,
+                "ai_rationale": sub.ai_rationale,
+                "doctor_final_grade": sub.doctor_final_grade,
+                "doctor_feedback": sub.doctor_feedback,
+                "grade_released": sub.grade_released,
+                "graded_at": _iso(sub.graded_at),
+            })
         items.append(
             {
                 "id": a.id,
@@ -371,25 +405,10 @@ def get_assignments(
                 "max_grade": a.max_grade,
                 "submissions_count": len(subs),
                 "pending_count": sum(1 for s in subs if s.doctor_final_grade is None),
-                "submissions": [
-                    {
-                        "id": s.id,
-                        "student_id": s.student_id,
-                        "content": s.content,
-                        "submitted_at": _iso(s.submitted_at),
-                        "is_late": s.is_late,
-                        "ai_score_out_of_10": float(s.ai_score_out_of_10) if s.ai_score_out_of_10 is not None else None,
-                        "ai_feedback": s.ai_feedback,
-                        "ai_confidence": float(s.ai_confidence) if s.ai_confidence is not None else None,
-                        "ai_criteria": s.ai_criteria,
-                        "ai_rationale": s.ai_rationale,
-                        "doctor_final_grade": s.doctor_final_grade,
-                        "doctor_feedback": s.doctor_feedback,
-                        "grade_released": s.grade_released,
-                        "graded_at": _iso(s.graded_at),
-                    }
-                    for s in subs
-                ],
+                "total_submissions": len(subs),
+                "pending_submissions": sum(1 for s in subs if s.doctor_final_grade is None),
+                "graded_submissions": sum(1 for s in subs if s.doctor_final_grade is not None),
+                "submissions": submission_rows,
             }
         )
     return items
@@ -459,6 +478,16 @@ def create_lecture(
     db: Session = Depends(get_db),
 ) -> dict:
     _require_owned_course(db, user.id, payload.course_id)
+    existing_numbers = list(
+        db.scalars(select(Lecture.number).where(Lecture.course_id == payload.course_id)).all()
+    )
+    if payload.number in existing_numbers:
+        raise api_error(422, "Validation failed", {"number": "Lecture number already exists."})
+    existing_titles = list(
+        db.scalars(select(Lecture.title).where(Lecture.course_id == payload.course_id)).all()
+    )
+    if payload.title.strip().lower() in {title.strip().lower() for title in existing_titles}:
+        raise api_error(422, "Validation failed", {"title": "Lecture name already exists in this course."})
     lec = Lecture(
         id=f"lec-{uuid.uuid4().hex[:12]}",
         course_id=payload.course_id,
@@ -484,6 +513,26 @@ def update_lecture(
         raise api_error(404, "Lecture not found.")
     _require_owned_course(db, user.id, lec.course_id)
 
+    if payload.number is not None:
+        duplicate_number = db.scalar(
+            select(Lecture.id).where(
+                Lecture.course_id == lec.course_id,
+                Lecture.number == payload.number,
+                Lecture.id != lecture_id,
+            )
+        )
+        if duplicate_number:
+            raise api_error(422, "Validation failed", {"number": "Lecture number already exists in this course."})
+    if payload.title is not None:
+        duplicate_title = db.scalar(
+            select(Lecture.id).where(
+                Lecture.course_id == lec.course_id,
+                func.lower(Lecture.title) == payload.title.strip().lower(),
+                Lecture.id != lecture_id,
+            )
+        )
+        if duplicate_title:
+            raise api_error(422, "Validation failed", {"title": "Lecture name already exists in this course."})
     if payload.number is not None:
         lec.number = payload.number
     if payload.title is not None:
@@ -554,25 +603,48 @@ def release_submission_grade(
 
 @router.get("/quizzes")
 def get_quizzes(
+    course_id: str | None = Query(default=None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    course_ids = list(db.scalars(select(Course.id).where(Course.doctor_id == user.id)).all())
+    stmt = select(Course.id).where(Course.doctor_id == user.id)
+    if course_id:
+        stmt = stmt.where(Course.id == course_id)
+    course_ids = list(db.scalars(stmt).all())
     if not course_ids:
         return []
     quizzes = db.scalars(select(Quiz).where(Quiz.course_id.in_(course_ids))).all()
-    return [
-        {
-            "id": q.id,
-            "course_id": q.course_id,
-            "title": q.title,
-            "duration_minutes": q.duration_minutes,
-            "available_from": _iso(q.available_from),
-            "available_to": _iso(q.available_to),
-            "questions_count": len(q.questions_json or []),
-        }
-        for q in quizzes
-    ]
+    course_map = {
+        course.id: course
+        for course in db.scalars(select(Course).where(Course.id.in_(course_ids))).all()
+    }
+    current = _utc_naive()
+    rows = []
+    for quiz in quizzes:
+        attempts = db.scalars(select(QuizAttempt).where(QuizAttempt.quiz_id == quiz.id)).all()
+        scores = [attempt.score for attempt in attempts]
+        total_enrolled = db.scalar(
+            select(func.count(func.distinct(Enrollment.student_id))).where(
+                Enrollment.course_id == quiz.course_id
+            )
+        ) or 0
+        status = "closed" if current > quiz.available_to else ("active" if current >= quiz.available_from else "upcoming")
+        course = course_map.get(quiz.course_id)
+        rows.append({
+            "id": quiz.id,
+            "course_id": quiz.course_id,
+            "course_code": course.code if course else "",
+            "title": quiz.title,
+            "duration_minutes": quiz.duration_minutes,
+            "available_from": _iso(quiz.available_from),
+            "available_to": _iso(quiz.available_to),
+            "status": status,
+            "total_enrolled": int(total_enrolled),
+            "completed_count": len(attempts),
+            "average_score": round(sum(scores) / len(scores), 2) if scores else None,
+            "questions_count": len(quiz.questions_json or []),
+        })
+    return rows
 
 
 @router.post("/quizzes", status_code=201)
@@ -651,10 +723,14 @@ def get_quiz_results(
 
 @router.get("/attendance")
 def get_attendance(
+    course_id: str | None = Query(default=None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    course_ids = list(db.scalars(select(Course.id).where(Course.doctor_id == user.id)).all())
+    stmt = select(Course.id).where(Course.doctor_id == user.id)
+    if course_id:
+        stmt = stmt.where(Course.id == course_id)
+    course_ids = list(db.scalars(stmt).all())
     if not course_ids:
         return []
     sessions = db.scalars(
@@ -662,16 +738,34 @@ def get_attendance(
         .where(AttendanceSession.course_id.in_(course_ids))
         .order_by(AttendanceSession.date.desc())
     ).all()
-    return [
-        {
-            "id": s.id,
-            "course_id": s.course_id,
-            "lecture_id": s.lecture_id,
-            "date": _iso(s.date),
-            "method": s.method,
-        }
-        for s in sessions
-    ]
+    course_map = {
+        course.id: course
+        for course in db.scalars(select(Course).where(Course.id.in_(course_ids))).all()
+    }
+    rows = []
+    for session in sessions:
+        records = db.scalars(
+            select(AttendanceRecord).where(AttendanceRecord.session_id == session.id)
+        ).all()
+        lecture = db.get(Lecture, session.lecture_id) if session.lecture_id else None
+        rows.append({
+            "id": session.id,
+            "course_id": session.course_id,
+            "course_code": course_map.get(session.course_id).code if session.course_id in course_map else "",
+            "lecture_id": session.lecture_id,
+            "lecture_title": lecture.title if lecture else "",
+            "lecture_number": lecture.number if lecture else None,
+            "date": _iso(session.date),
+            "method": session.method,
+            "present_count": sum(1 for record in records if record.status == "present"),
+            "absent_count": sum(1 for record in records if record.status == "absent"),
+            "total": len(records),
+            "records": [
+                {"student_id": record.student_id, "status": record.status}
+                for record in records
+            ],
+        })
+    return rows
 
 
 @router.post("/attendance", status_code=201)
@@ -683,6 +777,10 @@ def record_attendance(
     course = _require_owned_course(db, user.id, payload.course_id)
     if payload.method not in {"manual", "dynamic_qr"}:
         raise api_error(422, "Validation failed", {"method": "Must be manual or dynamic_qr."})
+    if payload.lecture_id:
+        lecture = db.get(Lecture, payload.lecture_id)
+        if lecture is None or lecture.course_id != course.id:
+            raise api_error(422, "Validation failed", {"lecture_id": "Lecture does not belong to this course."})
 
     enrolled_ids = set(
         db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == course.id)).all()
@@ -772,6 +870,103 @@ def record_attendance(
     return {"session_id": session.id, "warnings_created": warnings_created}
 
 
+@router.patch("/attendance/{session_id}")
+def update_attendance(
+    session_id: str,
+    payload: UpdateAttendanceRequest,
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+) -> dict:
+    session = db.get(AttendanceSession, session_id)
+    if session is None:
+        raise api_error(404, "Attendance session not found.")
+    course = _require_owned_course(db, user.id, session.course_id)
+    enrolled_ids = set(
+        db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == course.id)).all()
+    )
+    seen_ids: set[str] = set()
+    for entry in payload.records:
+        if entry.student_id not in enrolled_ids:
+            raise api_error(422, "Validation failed", {"records": "Student is not enrolled."})
+        if entry.status not in {"present", "absent", "excused"}:
+            raise api_error(422, "Validation failed", {"records": "Invalid attendance status."})
+        if entry.student_id in seen_ids:
+            raise api_error(422, "Validation failed", {"records": "A student may appear only once."})
+        seen_ids.add(entry.student_id)
+    if payload.date is not None:
+        session.date = payload.date
+
+    old_records = db.scalars(
+        select(AttendanceRecord).where(AttendanceRecord.session_id == session.id)
+    ).all()
+    for record in old_records:
+        db.delete(record)
+    old_points = db.scalars(
+        select(PointsLedger).where(
+            PointsLedger.reference_id == session.id,
+            PointsLedger.source == "attendance",
+        )
+    ).all()
+    for entry in old_points:
+        db.delete(entry)
+
+    setting = _get_settings(db)
+    current_time = _utc_naive()
+    for entry in payload.records:
+        db.add(
+            AttendanceRecord(
+                id=f"rec-{uuid.uuid4().hex[:12]}",
+                session_id=session.id,
+                student_id=entry.student_id,
+                status=entry.status,
+            )
+        )
+        if entry.status == "present" and setting.points_attendance_present > 0:
+            db.add(
+                PointsLedger(
+                    id=f"pts-{uuid.uuid4().hex[:12]}",
+                    student_id=entry.student_id,
+                    month=current_time.strftime("%Y-%m"),
+                    source="attendance",
+                    points=setting.points_attendance_present,
+                    reference_id=session.id,
+                    description=f"Attended {course.code}",
+                    created_at=current_time,
+                )
+            )
+    db.commit()
+    return {"session_id": session.id, "updated": len(payload.records)}
+
+
+@router.delete("/attendance/{session_id}")
+def delete_attendance(
+    session_id: str,
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+) -> dict:
+    session = db.get(AttendanceSession, session_id)
+    if session is None:
+        raise api_error(404, "Attendance session not found.")
+    _require_owned_course(db, user.id, session.course_id)
+
+    records = db.scalars(
+        select(AttendanceRecord).where(AttendanceRecord.session_id == session.id)
+    ).all()
+    for record in records:
+        db.delete(record)
+    points = db.scalars(
+        select(PointsLedger).where(
+            PointsLedger.reference_id == session.id,
+            PointsLedger.source == "attendance",
+        )
+    ).all()
+    for entry in points:
+        db.delete(entry)
+    db.delete(session)
+    db.commit()
+    return {"deleted": True, "session_id": session_id}
+
+
 @router.get("/students")
 def get_students(
     course_id: str | None = Query(default=None),
@@ -799,15 +994,65 @@ def get_students(
     if not student_ids:
         return []
     students = db.scalars(select(User).where(User.id.in_(student_ids))).all()
-    return [
-        {
-            "id": s.id,
-            "full_name": s.full_name,
-            "email": s.email,
-            "university_id": s.university_id,
-        }
-        for s in students
-    ]
+    threshold = _get_settings(db).absence_warning_threshold
+    rows = []
+    for s in students:
+        for cid in target_courses:
+            course = db.get(Course, cid)
+            if course is None:
+                continue
+            session_ids = list(
+                db.scalars(select(AttendanceSession.id).where(AttendanceSession.course_id == cid)).all()
+            )
+            records = db.scalars(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.student_id == s.id,
+                    AttendanceRecord.session_id.in_(session_ids),
+                )
+            ).all() if session_ids else []
+            present_count = sum(1 for record in records if record.status == "present")
+            absences_count = sum(1 for record in records if record.status == "absent")
+            total_sessions = len(records)
+            attendance_rate = round((present_count / total_sessions) * 100, 1) if total_sessions else 100.0
+            assignments = db.scalars(select(Assignment).where(Assignment.course_id == cid)).all()
+            max_grade = max((assignment.max_grade for assignment in assignments), default=None)
+            grades = []
+            for assignment in assignments:
+                submissions = db.scalars(
+                    select(Submission).where(
+                        Submission.assignment_id == assignment.id,
+                        Submission.student_id == s.id,
+                        Submission.doctor_final_grade.is_not(None),
+                    )
+                ).all()
+                grades.extend(sub.doctor_final_grade for sub in submissions)
+            current_grade = round(sum(grades) / len(grades), 1) if grades else None
+            month_key = _utc_naive().strftime("%Y-%m")
+            points = db.scalar(
+                select(func.coalesce(func.sum(PointsLedger.points), 0)).where(
+                    PointsLedger.student_id == s.id,
+                    PointsLedger.month == month_key,
+                )
+            ) or 0
+            rows.append({
+                "student_id": s.id,
+                "id": s.id,
+                "name": s.full_name,
+                "full_name": s.full_name,
+                "email": s.email,
+                "university_id": s.university_id,
+                "course_code": course.code,
+                "course_id": cid,
+                "attendance_rate": attendance_rate,
+                "present_count": present_count,
+                "total_sessions": total_sessions,
+                "absences_count": absences_count,
+                "at_penalty_risk": absences_count >= threshold,
+                "current_grade": current_grade,
+                "max_grade": max_grade,
+                "current_month_points": int(points),
+            })
+    return rows
 
 
 @router.post("/students/{student_id}/bonus", status_code=201)
@@ -849,12 +1094,14 @@ def grant_bonus(
 
 @router.get("/messages")
 def get_sent_messages(
+    course_id: str | None = Query(default=None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    msgs = db.scalars(
-        select(Message).where(Message.sender_id == user.id).order_by(Message.created_at.desc())
-    ).all()
+    stmt = select(Message).where(Message.sender_id == user.id)
+    if course_id:
+        stmt = stmt.where(Message.course_id == course_id)
+    msgs = db.scalars(stmt.order_by(Message.created_at.desc())).all()
     return [
         {
             "id": m.id,
@@ -910,17 +1157,20 @@ def send_message(
 
 @router.get("/inbox")
 def get_inbox(
+    course_id: str | None = Query(default=None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    msgs = db.scalars(
-        select(Message).where(Message.recipient_id == user.id).order_by(Message.created_at.desc())
-    ).all()
+    stmt = select(Message).where(Message.recipient_id == user.id)
+    if course_id:
+        stmt = stmt.where(Message.course_id == course_id)
+    msgs = db.scalars(stmt.order_by(Message.created_at.desc())).all()
     return [
         {
             "id": m.id,
             "sender_name": m.sender_name,
             "sender_type": m.sender_type,
+            "course_id": m.course_id,
             "type": m.type,
             "subject": m.subject,
             "body": m.body,
@@ -970,6 +1220,14 @@ def get_ratings(
     db: Session = Depends(get_db),
 ) -> dict:
     course_ids = list(db.scalars(select(Course.id).where(Course.doctor_id == user.id)).all())
+    course_map = {
+        course.id: course
+        for course in db.scalars(select(Course).where(Course.id.in_(course_ids))).all()
+    } if course_ids else {}
+    lecture_map = {
+        lecture.id: lecture
+        for lecture in db.scalars(select(Lecture).where(Lecture.course_id.in_(course_ids))).all()
+    } if course_ids else {}
     ratings = db.scalars(
         select(Rating).where(
             ((Rating.target_type == "doctor") & (Rating.target_id == user.id))
@@ -978,14 +1236,77 @@ def get_ratings(
     ).all()
     avg_score = round(sum(r.score for r in ratings) / len(ratings), 2) if ratings else 0.0
     comments_list = [
-        {"score": r.score, "comment": r.comment, "created_at": _iso(r.created_at)}
+        {
+            "score": r.score,
+            "comment": r.comment,
+            "course_code": course_map.get(r.course_id).code if r.course_id in course_map else "",
+            "lecture_id": r.target_id if r.target_type == "lecture" else r.lecture_id,
+            "target_type": r.target_type,
+            "target_title": (
+                lecture_map[r.target_id].title
+                if r.target_type == "lecture" and r.target_id in lecture_map
+                else "Doctor Rating"
+            ),
+            "date": r.created_at.strftime("%Y-%m-%d"),
+            "created_at": _iso(r.created_at),
+        }
         for r in ratings
         if r.comment
     ]
+    doctor_ratings = [r for r in ratings if r.target_type == "doctor"]
+    lecture_ratings = [r for r in ratings if r.target_type == "lecture"]
+    doctor_avg = round(sum(r.score for r in doctor_ratings) / len(doctor_ratings), 2) if doctor_ratings else None
+    lecture_avg = round(sum(r.score for r in lecture_ratings) / len(lecture_ratings), 2) if lecture_ratings else None
+    lecture_rows = []
+    for lecture in db.scalars(
+        select(Lecture)
+        .where(Lecture.course_id.in_(course_ids))
+        .order_by(Lecture.number)
+    ).all():
+        lecture_rows_ratings = [r for r in lecture_ratings if r.target_id == lecture.id]
+        lecture_average = (
+            round(sum(r.score for r in lecture_rows_ratings) / len(lecture_rows_ratings), 2)
+            if lecture_rows_ratings else None
+        )
+        lecture_rows.append({
+            "lecture_id": lecture.id,
+            "lecture_number": lecture.number,
+            "lecture_title": lecture.title,
+            "course_code": course_map.get(lecture.course_id).code if lecture.course_id in course_map else "",
+            "lecture_average": lecture_average,
+            "lecture_count": len(lecture_rows_ratings),
+        })
     return {
         "overall_average": avg_score,
         "total_count": len(ratings),
-        "courses": [],
+        "overall_score": avg_score if ratings else None,
+        "total_evaluations": len(ratings),
+        "breakdown": [
+            {"metric": "Overall Doctor Rating", "score": doctor_avg},
+            {"metric": "Lecture Quality", "score": lecture_avg},
+        ],
+        "lecture_ratings": lecture_rows,
+        "doctor_feedbacks": [
+            {
+                "score": r.score,
+                "comment": r.comment,
+                "course_code": course_map.get(r.course_id).code if r.course_id in course_map else "",
+                "date": r.created_at.strftime("%Y-%m-%d"),
+            }
+            for r in doctor_ratings
+        ],
+        "courses": [
+            {
+                "course_id": course.id,
+                "course_code": course.code,
+                "average_score": round(
+                    sum(r.score for r in ratings if r.course_id == course.id) /
+                    len([r for r in ratings if r.course_id == course.id]),
+                    2,
+                ) if any(r.course_id == course.id for r in ratings) else None,
+            }
+            for course in course_map.values()
+        ],
         "average_score": avg_score,
         "count": len(ratings),
         "anonymous_comments": comments_list,

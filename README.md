@@ -20,6 +20,7 @@ A plussss/
 │   ├── login.css                # Login page styling (imports tokens.css)
 │   ├── tokens.css               # Single source of truth: Google Fonts, brand colors, motion tokens, type scale
 │   ├── motion.css               # Motion system: page enter, .stagger cascade, card lift physics, reduced-motion
+│   ├── splash.css               # Shared session splash: real loading steps, calm motion, error state, reduced-motion
 │   ├── base.css                 # Global CSS reset, Plus Jakarta Sans headings, Inter body, tabular numerals
 │   ├── layout.css               # Responsive app shell (light sidebar, 44px nav items, solid active nav)
 │   └── components.css           # Components: .card, .card--hero, .card--interactive, .btn, .status, .medal, .progress-bar, .progress-ring, .skeleton
@@ -36,6 +37,7 @@ A plussss/
 │   │   ├── auth-guard.js        # Route protection: checks token + allowed role before rendering
 │   │   ├── http.js              # Fetch wrapper: injects Bearer token, maps ApiError, triggers 401 logout
 │   │   ├── layout.js            # Shared shell builder (initLayout, initStudentPage, initDoctorPage), mobile drawer, menus
+│   │   ├── splash.js            # Session splash: real loading steps, once-per-session flag, retry/error and exit
 │   │   └── count-up.js          # Numerical count-up engine with requestAnimationFrame & IntersectionObserver
 │   ├── components/
 │   │   └── progress-ring.js     # Factory for accessible animated SVG progress rings
@@ -337,6 +339,7 @@ Developer utilities reside in `dev/` and are not linked in the main student or d
 2. **Mock Playground (`dev/mock-playground.html`):** Interactive API sandbox to test endpoints as any seeded user, view responses, inspect localStorage snapshots, and reset state.
 3. **Style Guide (`dev/style-guide.html`):** Visual design system sandbox showcasing all components, typography, and motion physics.
 4. **Node Test Runner (`dev/node-test-runner.mjs`):** Runs the same scenarios in a terminal using a development-only localStorage/event shim.
+5. **Splash Preview (`dev/splash-preview.html`):** Developer-only preview for normal load, slow network, error state, and reduced-motion presentation.
 
 See [`docs/manual-test-guide.md`](./docs/manual-test-guide.md) for the login, API workflow, and real cross-tab badge check instructions.
 
@@ -376,6 +379,12 @@ Run from the root directory in your terminal:
 python3 -m http.server 3000
 ```
 Then navigate to: `http://localhost:3000/index.html`
+
+### Loading splash
+
+The shared splash is implemented by `css/splash.css` and `js/core/splash.js`. It appears after successful login and when a valid browser session opens the site directly. It is shown once per browser session using `aplus_splash_seen`, loads real profile and dashboard data, locks the page while active, and routes to the existing role dashboard after completion.
+
+Developer previews are available at `http://localhost:3000/dev/splash-preview.html` with normal, slow-network, error, and reduced-motion states.
 
 ### Run the automated mock scenarios
 

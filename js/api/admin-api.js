@@ -103,7 +103,7 @@ export async function reactivateAdminStudent(id) {
   });
 }
 
-/* ---------- 3. Faculty Doctors Management ---------- */
+/* ---------- 3. Doctors Management ---------- */
 
 /**
  * Retrieves all doctors assigned to the admin's department.

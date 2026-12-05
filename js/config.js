@@ -89,3 +89,9 @@ export const STORAGE_KEYS = {
   rememberedId: "aplus_remembered_identifier",
   rememberedPassword: "aplus_remembered_password",
 };
+
+/* ---------- Session-only splash state ---------- */
+
+/** SessionStorage key that ensures the splash appears once per browser session. */
+export const SPLASH_SESSION_STORAGE_KEY = "aplus_splash_seen";
+export const SPLASH_LOGIN_MINIMUM_MS = 2700;

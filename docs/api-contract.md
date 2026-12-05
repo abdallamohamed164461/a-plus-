@@ -3,7 +3,7 @@
 > **Target Audience:** FastAPI + SQL Server Backend Engineering Team & Client Integrators  
 > **Base URL:** `http://localhost:8000` (configurable in `js/config.js`)  
 > **Authentication:** HTTP Bearer token passed in the `Authorization` header (`Authorization: Bearer <jwt_access_token>`).  
-> **Total Endpoints:** 86 routes across 4 roles + public authentication.
+> **Total Endpoints:** 89 routes across 4 roles + public authentication.
 
 ---
 
@@ -580,6 +580,17 @@ Submits anonymous numerical rating and optional review for a lecture or doctor.
 
 ---
 
+### 3.22 Retrieve My Ratings
+Retrieves the authenticated student's own submitted lecture and doctor ratings.
+
+- **Method / Path:** `GET /student/ratings`
+- **Allowed Roles:** `student`
+- **Response `200 OK`:** Array of submitted ratings with `target_type`, `target_id`, `course_id`, `lecture_id`, `score`, `comment`, and `created_at`.
+- **Business Rule:** Lecture ratings are unique per student and lecture. Course-level doctor ratings are unique per student and course.
+- **Error Statuses:** `401`.
+
+---
+
 ## 4. Doctor Domain Endpoints
 
 ### 4.1 Doctor Dashboard Summary
@@ -858,6 +869,28 @@ Records student attendance for a lecture session. Triggers automated Absence War
 
 ---
 
+### 4.17 Update Attendance Session
+Updates a doctor-owned attendance session date and replaces its student attendance records.
+
+- **Method / Path:** `PATCH /doctor/attendance/{session_id}`
+- **Allowed Roles:** `doctor`
+- **Request Body:** `{ "date": "2026-11-24", "records": [{ "student_id": "usr-1", "status": "present" }] }`
+- **Response `200 OK`:** Updated session identifier and record count.
+- **Error Statuses:** `401`, `403`, `404`, `422`.
+- **Business Rule:** A student can appear only once in the session and must remain enrolled in the course.
+
+---
+
+### 4.18 Delete Attendance Session
+Deletes a doctor-owned attendance session together with its attendance records and attendance-derived points.
+
+- **Method / Path:** `DELETE /doctor/attendance/{session_id}`
+- **Allowed Roles:** `doctor`
+- **Response `200 OK`:** `{"deleted": true, "session_id": "att-..."}`
+- **Error Statuses:** `401`, `403`, `404`.
+
+---
+
 ### 4.17 Doctor Student Roster
 Lists all students enrolled in doctor-owned courses with grades, attendance, and monthly points.
 
@@ -1117,7 +1150,7 @@ Restores access for a previously deactivated student account.
 ---
 
 ### 5.7 Admin Doctors List
-Lists all faculty doctors assigned to the administrator’s department.
+Lists all doctors assigned to the administrator’s department.
 
 - **Method / Path:** `GET /admin/doctors`
 - **Allowed Roles:** `department_admin`
@@ -1693,6 +1726,7 @@ Retrieves personal profile details for the Dean.
 | Student | GET | `/student/inbox/unread-count` |
 | Student | PUT | `/student/inbox/{message_id}/read` |
 | Student | GET | `/student/profile` |
+| Student | GET | `/student/ratings` |
 | Student | POST | `/student/ratings` |
 | Doctor | GET | `/doctor/dashboard/summary` |
 | Doctor | GET | `/doctor/courses` |
@@ -1710,6 +1744,8 @@ Retrieves personal profile details for the Dean.
 | Doctor | PATCH | `/doctor/quizzes/{quiz_id}` |
 | Doctor | GET | `/doctor/attendance` |
 | Doctor | POST | `/doctor/attendance` |
+| Doctor | PATCH | `/doctor/attendance/{session_id}` |
+| Doctor | DELETE | `/doctor/attendance/{session_id}` |
 | Doctor | GET | `/doctor/students` |
 | Doctor | POST | `/doctor/students/{student_id}/bonus` |
 | Doctor | GET | `/doctor/messages` |

@@ -3,7 +3,7 @@
  * Depends on student API methods and shared page components.
  */
 
-import { getAttendance, getAssignments, getCourse, getCourses, getQuizzes, submitRating } from "../api/student-api.js";
+import { getAttendance, getAssignments, getCourse, getCourses, getQuizzes, getStudentRatings, submitRating } from "../api/student-api.js";
 import { initStudentPage, setPageTitle } from "../core/layout.js";
 import { STRINGS } from "../config/strings.js";
 import { createErrorState } from "../components/error-state.js";
@@ -37,7 +37,8 @@ async function loadCourses() {
         getQuizzes(),
         getAttendance(),
       ]);
-      renderCourseDetail(course, assignments, quizzes, attendance);
+      const ratings = await getStudentRatings();
+      renderCourseDetail(course, assignments, quizzes, attendance, ratings);
       return;
     }
     const [courses, attendance] = await Promise.all([getCourses(), getAttendance()]);
@@ -90,7 +91,7 @@ function createCourseCard(course, attendance, index) {
 }
 
 /** Renders lectures, course work, attendance, and anonymous rating forms. */
-function renderCourseDetail(course, assignments, quizzes, attendance) {
+function renderCourseDetail(course, assignments, quizzes, attendance, myRatings = []) {
   root.replaceChildren();
   setPageTitle(course.title);
   const page = document.createElement("section");
@@ -152,7 +153,14 @@ function renderCourseDetail(course, assignments, quizzes, attendance) {
       material.style.fontWeight = "600";
       card.append(material);
     }
-    card.append(createRatingForm("lecture", lecture.id, course.id, STRINGS.courses.rateLecture));
+    const lectureRating = myRatings.find((rating) =>
+      rating.target_type === "lecture" &&
+      rating.target_id === lecture.id &&
+      rating.course_id === course.id
+    );
+    card.append(lectureRating
+      ? createSavedRating("Your rating", lectureRating)
+      : createRatingForm("lecture", lecture.id, course.id, STRINGS.courses.rateLecture, lecture.id));
     lectureList.append(card);
   });
   lectureSection.append(lectureHeading, lectureList);
@@ -197,12 +205,36 @@ function renderCourseDetail(course, assignments, quizzes, attendance) {
     quizList.append(line);
   });
   page.append(back, overview, lectureSection, assignmentsHeading, assignmentList, quizzesHeading, quizList);
-  page.append(createRatingForm("doctor", course.doctor_id, course.id, STRINGS.courses.rateDoctor));
+  const doctorRating = myRatings.find((rating) =>
+    rating.target_type === "doctor" &&
+    rating.target_id === course.doctor_id &&
+    rating.course_id === course.id
+  );
+  page.append(doctorRating
+    ? createSavedRating("Your doctor rating", doctorRating)
+    : createRatingForm("doctor", course.doctor_id, course.id, STRINGS.courses.rateDoctor));
   root.append(page);
 }
 
 /** Builds an anonymous one-to-five rating form for a doctor or lecture. */
-function createRatingForm(targetType, targetId, targetCourseId, headingText) {
+function createSavedRating(headingText, rating) {
+  const saved = document.createElement("article");
+  saved.className = "card page-stack rating-form";
+  const done = document.createElement("span");
+  done.className = "status status-success";
+  done.textContent = "Done";
+  const heading = document.createElement("h4");
+  heading.textContent = headingText;
+  const score = document.createElement("p");
+  score.className = "tabular-nums";
+  score.textContent = `Rating: ${rating.score} / 5`;
+  const response = document.createElement("p");
+  response.textContent = rating.comment?.trim() || "No written feedback.";
+  saved.append(done, heading, score, response);
+  return saved;
+}
+
+function createRatingForm(targetType, targetId, targetCourseId, headingText, lectureId = null) {
   const form = document.createElement("form");
   form.className = "card page-stack rating-form";
   const heading = document.createElement("h4");
@@ -235,15 +267,19 @@ function createRatingForm(targetType, targetId, targetCourseId, headingText) {
     submit.disabled = true;
     const formData = new FormData(form);
     try {
-      await submitRating({
+      const rating = await submitRating({
         target_type: targetType,
         target_id: targetId,
         course_id: targetCourseId,
+        lecture_id: lectureId,
         score: Number(formData.get("score")),
         comment: String(formData.get("comment") || ""),
       });
       showToast(STRINGS.courses.ratingSent, { kind: "success" });
-      form.reset();
+      form.replaceWith(createSavedRating(headingText, {
+        score: Number(formData.get("score")),
+        comment: String(formData.get("comment") || ""),
+      }));
     } catch (error) {
       showFieldErrors(form, error, message);
       if (error.status === 429) showToast(STRINGS.courses.ratingCooldown, { kind: "error" });

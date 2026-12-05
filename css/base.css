@@ -6,6 +6,7 @@
 
 /* 1. Motion System Import */
 @import "./motion.css";
+@import "./splash.css";
 
 /* 2. Reset and Box Model */
 *,

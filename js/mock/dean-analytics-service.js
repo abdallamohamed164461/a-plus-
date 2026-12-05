@@ -42,6 +42,9 @@ function courseMetrics(db, course, period, threshold) {
   const submissions = db.submissions.filter((item) => assignmentIds.has(item.assignment_id) && isInPeriod(item.submitted_at, period));
   const submissionRate = eligible ? Math.round((submissions.length / eligible) * 1000) / 10 : null;
   const grades = submissions.filter((item) => typeof item.doctor_final_grade === "number").map((item) => item.doctor_final_grade);
+  const maxGrade = assignments.length
+    ? Math.max(...assignments.map((assignment) => Number(assignment.max_grade) || 0))
+    : null;
   const ratings = db.ratings.filter((item) => item.target_type === "doctor" && item.course_id === course.id && isInPeriod(item.created_at, period));
   const absentByStudent = new Map();
   records.filter((item) => item.status === "absent").forEach((item) => absentByStudent.set(item.student_id, (absentByStudent.get(item.student_id) || 0) + 1));
@@ -49,7 +52,7 @@ function courseMetrics(db, course, period, threshold) {
   const points = db.points_ledger.filter((item) => studentIds.has(item.student_id) && isInPeriod(item.created_at, period)).map((item) => item.points);
   return {
     course_id: course.id, course_code: course.code, course_name: course.title,
-    attendance_rate: attendanceRate, submission_rate: submissionRate, average_grade: average(grades),
+    attendance_rate: attendanceRate, submission_rate: submissionRate, average_grade: average(grades), max_grade: maxGrade,
     average_doctor_rating: average(ratings.map((item) => item.score)), doctor_rating_count: ratings.length,
     at_risk_count: [...absentByStudent.values()].filter((count) => count >= threshold).length,
     average_points: average(points),
@@ -80,7 +83,7 @@ function summarize(courses) {
 export function buildDeanReports(db, period) {
   const analytics = buildDeanAnalytics(db, period);
   const courses = analytics.departments.flatMap((department) => department.courses.map((course) => ({ department_id: department.department_id, department_name: department.department_name, ...course })));
-  return { period: analytics.period, attendance: courses.map(({ department_id, department_name, course_code, attendance_rate, at_risk_count }) => ({ department_id, department_name, course_code, attendance_rate, at_risk_count })), submissions_and_grades: courses.map(({ department_id, department_name, course_code, submission_rate, average_grade }) => ({ department_id, department_name, course_code, submission_rate, average_grade })), doctor_ratings: courses.map(({ department_id, department_name, course_code, average_doctor_rating, doctor_rating_count }) => ({ department_id, department_name, course_code, average_doctor_rating, doctor_rating_count, anonymous_comments: db.ratings.filter((item) => item.target_type === "doctor" && item.course_id === courses.find((course) => course.course_code === course_code)?.course_id && isInPeriod(item.created_at, analytics.period)).filter((item) => item.comment).map((item) => ({ comment: item.comment, created_at: item.created_at })) })), at_risk_students: courses.flatMap(({ department_id, department_name, course_id, course_code }) => anonymousRiskRows(db, department_id, department_name, course_id, course_code, analytics.period)) };
+  return { period: analytics.period, attendance: courses.map(({ department_id, department_name, course_code, attendance_rate, at_risk_count }) => ({ department_id, department_name, course_code, attendance_rate, at_risk_count })), submissions_and_grades: courses.map(({ department_id, department_name, course_code, submission_rate, average_grade, max_grade }) => ({ department_id, department_name, course_code, submission_rate, average_grade, max_grade })), doctor_ratings: courses.map(({ department_id, department_name, course_code, average_doctor_rating, doctor_rating_count }) => ({ department_id, department_name, course_code, average_doctor_rating, doctor_rating_count, anonymous_comments: db.ratings.filter((item) => item.target_type === "doctor" && item.course_id === courses.find((course) => course.course_code === course_code)?.course_id && isInPeriod(item.created_at, analytics.period)).filter((item) => item.comment).map((item) => ({ comment: item.comment, created_at: item.created_at })) })), at_risk_students: courses.flatMap(({ department_id, department_name, course_id, course_code }) => anonymousRiskRows(db, department_id, department_name, course_id, course_code, analytics.period)) };
 }
 
 /** Produces anonymous at-risk rows that preserve no student identifier or identity. */

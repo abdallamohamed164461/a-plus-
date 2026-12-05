@@ -66,9 +66,9 @@ function renderStudents() {
     columns: [
       { key: "name", label: STRINGS.students.name },
       { key: "course_code", label: STRINGS.students.course },
-      { key: "attendance_rate", label: STRINGS.students.attendance, render: (row) => `${row.attendance_rate}%` },
+      { key: "attendance", label: STRINGS.students.attendance, render: (row) => `${row.present_count ?? 0} / ${row.total_sessions ?? 0}` },
       { key: "absences_count", label: STRINGS.students.absences },
-      { key: "current_grade", label: STRINGS.students.grade, render: (row) => row.current_grade ?? STRINGS.shared.noItems },
+      { key: "current_grade", label: STRINGS.students.grade, render: (row) => row.current_grade === null || row.current_grade === undefined ? STRINGS.shared.noItems : `${row.current_grade} / ${row.max_grade ?? "-"}` },
       { key: "current_month_points", label: STRINGS.students.points },
       { key: "risk", label: STRINGS.students.atRisk, render: (row) => createStatusDot(row.at_penalty_risk ? STRINGS.students.atRisk : STRINGS.students.onTrack, row.at_penalty_risk ? "warning" : "success") },
       { key: "award", label: STRINGS.students.award, render: (row) => createAwardButton(row) },

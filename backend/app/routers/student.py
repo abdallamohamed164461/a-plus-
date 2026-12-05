@@ -62,6 +62,7 @@ class CreateRatingRequest(BaseModel):
     target_type: str
     target_id: str
     course_id: str | None = None
+    lecture_id: str | None = None
     score: int
     comment: str | None = None
 
@@ -950,6 +951,29 @@ def get_profile(
     }
 
 
+@router.get("/ratings")
+def get_my_ratings(
+    user: User = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    ratings = db.scalars(
+        select(Rating).where(Rating.student_id == user.id).order_by(Rating.created_at.desc())
+    ).all()
+    return [
+        {
+            "id": rating.id,
+            "target_type": rating.target_type,
+            "target_id": rating.target_id,
+            "course_id": rating.course_id,
+            "lecture_id": rating.lecture_id,
+            "score": rating.score,
+            "comment": rating.comment,
+            "created_at": _iso(rating.created_at),
+        }
+        for rating in ratings
+    ]
+
+
 @router.post("/ratings", status_code=201)
 def create_rating(
     payload: CreateRatingRequest,
@@ -960,19 +984,45 @@ def create_rating(
         raise api_error(422, "Validation failed", {"target_type": "Must be lecture or doctor."})
     if payload.score < 1 or payload.score > 5:
         raise api_error(422, "Validation failed", {"score": "Must be between 1 and 5."})
+    if payload.lecture_id:
+        lecture = db.get(Lecture, payload.lecture_id)
+        if lecture is None:
+            raise api_error(404, "Lecture not found.")
+        if payload.course_id and lecture.course_id != payload.course_id:
+            raise api_error(422, "Validation failed", {"lecture_id": "Lecture does not belong to this course."})
+        payload.course_id = lecture.course_id
+    if payload.target_type == "lecture":
+        lecture = db.get(Lecture, payload.target_id)
+        if lecture is None:
+            raise api_error(404, "Lecture not found.")
+        if payload.course_id and lecture.course_id != payload.course_id:
+            raise api_error(422, "Validation failed", {"course_id": "Course does not match the lecture."})
+        payload.course_id = lecture.course_id
+        payload.lecture_id = lecture.id
 
-    cooldown_days = _get_settings(db).rating_cooldown_days
-    cutoff = _utc_naive() - timedelta(days=cooldown_days)
-    recent = db.scalar(
-        select(Rating).where(
-            Rating.student_id == user.id,
-            Rating.target_type == payload.target_type,
-            Rating.target_id == payload.target_id,
-            Rating.created_at >= cutoff,
+    if payload.target_type == "lecture":
+        existing = db.scalar(
+            select(Rating).where(
+                Rating.student_id == user.id,
+                Rating.target_type == "lecture",
+                Rating.target_id == payload.target_id,
+                Rating.lecture_id == payload.lecture_id,
+            )
         )
-    )
-    if recent is not None:
-        raise api_error(429, f"You can rate this {payload.target_type} again after {cooldown_days} days.")
+        if existing is not None:
+            raise api_error(429, "You have already submitted a rating for this lecture.")
+    else:
+        existing = db.scalar(
+            select(Rating).where(
+                Rating.student_id == user.id,
+                Rating.target_type == "doctor",
+                Rating.target_id == payload.target_id,
+                Rating.course_id == payload.course_id,
+                Rating.lecture_id.is_(None),
+            )
+        )
+        if existing is not None:
+            raise api_error(429, "You can rate this doctor again after the cooldown.")
 
     rating = Rating(
         id=f"rat-{uuid.uuid4().hex[:12]}",
@@ -980,6 +1030,7 @@ def create_rating(
         target_type=payload.target_type,
         target_id=payload.target_id,
         course_id=payload.course_id,
+        lecture_id=payload.lecture_id,
         score=payload.score,
         comment=payload.comment,
         created_at=_utc_naive(),

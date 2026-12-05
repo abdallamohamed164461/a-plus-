@@ -1,5 +1,20 @@
 # A Plus – Progress Log
 
+## Verified splash implementation (2026-12-05)
+
+- Implemented the shared splash in `css/splash.css` and `js/core/splash.js`.
+- Replaced the prior startup-only implementation in `index.html` and removed the legacy `start-loading` files.
+- Wired successful login and existing authenticated sessions through real profile/dashboard loading steps.
+- Added `aplus_splash_seen` sessionStorage state so the splash is once per browser session.
+- Added inert page regions and scroll locking while the splash is active.
+- Added Retry and Back to sign in actions, reduced-motion behavior, and tab visibility pause handling.
+- Added developer-only preview: `dev/splash-preview.html`.
+- `node dev/node-test-runner.mjs`: 30 passed, 0 failed.
+- `node dev/check-contract.mjs`: 89 detailed routes, 89 summary routes, 89 router routes, all symmetric.
+- `node dev/check-assets.mjs`: 230 asset references checked, all exist.
+- JavaScript syntax: every file under `js/` and `dev/` passed `node --check`.
+- Browser visual testing was not available in this session; manual preview steps are to serve the project and open `/dev/splash-preview.html`.
+
 ## Executive status
 
 Mock logic stages 0–4 and all Student/Doctor UI stages A–E are implemented. Department Admin batches 1–3 are wired. Dean B1 analytics, reports, and active settings are implemented. Dean B2 announcements, dean inbox, admin-to-dean messaging, doctor received inbox and unread indicators, and a 4-role end-to-end scenario are implemented and verified. The Node runner verifies 30 scenarios. Next: Department Admin and Dean remaining UI polish and demo seed.
