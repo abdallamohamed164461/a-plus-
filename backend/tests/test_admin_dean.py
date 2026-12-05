@@ -35,6 +35,18 @@ def test_admin_department_scope_and_duplicate_email_409() -> None:
     assert dup.status_code == 409
 
 
+def test_admin_student_search_matches_name_email_and_university_id() -> None:
+    h = _admin_headers("usr-8", "dept-1")
+
+    students = client.get("/admin/students", headers=h, params={"search": "student"}).json()
+    assert all(
+        "student" in (student["full_name"] or "").lower()
+        or "student" in (student["email"] or "").lower()
+        or "student" in (student["university_id"] or "").lower()
+        for student in students
+    )
+
+
 def test_dean_create_department_settings_and_privacy() -> None:
     h_dean = _dean_headers()
 

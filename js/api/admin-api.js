@@ -44,8 +44,11 @@ export async function getAdminDashboard() {
  *   enrolled_courses: string[]
  * }>>}
  */
-export async function getAdminStudents(courseId) {
-  const query = courseId ? `?course_id=${encodeURIComponent(courseId)}` : "";
+export async function getAdminStudents(courseId, search) {
+  const params = new URLSearchParams();
+  if (courseId) params.set("course_id", courseId);
+  if (search?.trim()) params.set("search", search.trim());
+  const query = params.size ? `?${params.toString()}` : "";
   return request(`/admin/students${query}`);
 }
 

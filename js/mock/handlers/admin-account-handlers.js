@@ -102,6 +102,7 @@ export function handleAdminGetStudents(db, user, query) {
   if (!dept) return err403();
 
   const courseId = query?.get("course_id");
+  const search = query?.get("search")?.trim().toLowerCase();
   let students = db.users.filter((u) => u.role === "student" && u.department_id === dept.id);
 
   if (courseId) {
@@ -109,6 +110,14 @@ export function handleAdminGetStudents(db, user, query) {
     if (!course) return err403();
     const enrolledIds = db.enrollments.filter((e) => e.course_id === courseId).map((e) => e.student_id);
     students = students.filter((s) => enrolledIds.includes(s.id));
+  }
+
+  if (search) {
+    students = students.filter((s) =>
+      [s.full_name, s.email, s.university_id].some((value) =>
+        String(value ?? "").toLowerCase().includes(search)
+      )
+    );
   }
 
   const result = students.map((s) => ({
