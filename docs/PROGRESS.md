@@ -3,9 +3,9 @@
 ## Verified splash implementation (2026-12-05)
 
 - Implemented the shared splash in `css/splash.css` and `js/core/splash.js`.
-- Replaced the prior startup-only implementation in `index.html` and removed the legacy `start-loading` files.
-- Wired successful login and existing authenticated sessions through real profile/dashboard loading steps.
-- Added `aplus_splash_seen` sessionStorage state so the splash is once per browser session.
+- Routed a fresh `index.html` visit through the standalone `loading/index.html` page; it shows a generic greeting and always returns to sign-in without opening a saved account.
+- Kept successful-login splash behavior and its real profile/dashboard loading steps.
+- Added `aplus_splash_seen` sessionStorage state so startup splash does not repeat during navigation or logout.
 - Added inert page regions and scroll locking while the splash is active.
 - Added Retry and Back to sign in actions, reduced-motion behavior, and tab visibility pause handling.
 - Added developer-only preview: `dev/splash-preview.html`.

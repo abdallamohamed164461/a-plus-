@@ -46,8 +46,9 @@ function readDurationToken(name) {
    2. Splash markup
    ------------------------------------------------------------------------ */
 
-/** Builds the heading text using the signed-in user's first name when available. */
-function buildWelcomeHeading() {
+/** Builds a generic heading or a signed-in user's personalized greeting. */
+function buildWelcomeHeading(showUserName) {
+  if (!showUserName) return STRINGS.splash.welcome;
   const user = getCurrentUser();
   if (!user?.full_name) return STRINGS.splash.welcome;
   const firstName = String(user.full_name).trim().split(/\s+/)[0];
@@ -69,8 +70,8 @@ function createHeading(text) {
   return heading;
 }
 
-/** Builds the splash DOM with semantic status and hidden text. */
-function createSplashMarkup() {
+/** Builds the splash DOM with semantic status and the requested greeting mode. */
+function createSplashMarkup(showUserName) {
   const root = document.createElement("section");
   root.className = "a-plus-splash";
   root.setAttribute("role", "status");
@@ -141,7 +142,7 @@ function createSplashMarkup() {
   glint.className = "a-plus-splash__logo-glint";
   logoWrap.append(halo, logo, glint);
 
-  const heading = createHeading(buildWelcomeHeading());
+  const heading = createHeading(buildWelcomeHeading(showUserName));
   const status = document.createElement("p");
   status.className = "a-plus-splash__status";
   status.textContent = STRINGS.splash.steps.checkingSession;
@@ -317,7 +318,6 @@ function bindErrorActions() {
 
   back.addEventListener("click", () => {
     clearSession();
-    sessionStorage.removeItem(SPLASH_SESSION_STORAGE_KEY);
     window.location.assign(LOGIN_ROUTE);
   });
 }
@@ -385,8 +385,16 @@ export async function hideSplash() {
   }
 }
 
-/** Runs real loading steps and shows the splash once per browser session. */
-export function showSplash({ steps = [], force = false, minimumDuration = null } = {}) {
+/**
+ * Runs loading steps and shows the splash once per browser session unless forced.
+ * @param {{steps?: Array, force?: boolean, minimumDuration?: number|null, showUserName?: boolean}} options
+ */
+export function showSplash({
+  steps = [],
+  force = false,
+  minimumDuration = null,
+  showUserName = true,
+} = {}) {
   if (!force) {
     if (sessionStorage.getItem(SPLASH_SESSION_STORAGE_KEY) === "1") {
       return Promise.resolve(false);
@@ -396,7 +404,7 @@ export function showSplash({ steps = [], force = false, minimumDuration = null }
 
   sessionStorage.setItem(SPLASH_SESSION_STORAGE_KEY, "1");
   splashState.failed = false;
-  splashState.root = createSplashMarkup();
+  splashState.root = createSplashMarkup(showUserName);
   splashState.startedAt = performance.now();
   splashState.progress = 0;
   splashState.targetProgress = 0;
