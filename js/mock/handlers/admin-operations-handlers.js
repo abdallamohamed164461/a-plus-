@@ -200,16 +200,26 @@ export function handleAdminAttendance(db, user) {
 }
 
 /** GET /admin/points */
-export function handleAdminPoints(db, user) {
+export function handleAdminPoints(db, user, query) {
   const dept = adminOwnsDept(db, user);
   if (!dept) return err403();
 
   const currentMonth = getCurrentMonth();
-  const deptStudents = db.users.filter((u) => u.role === "student" && u.department_id === dept.id && !u.disabled);
+  const courseId = query?.get("course_id");
+  const level = query?.get("level");
+  let deptStudents = db.users.filter((u) => u.role === "student" && u.department_id === dept.id && !u.disabled);
+  if (courseId) {
+    const course = db.courses.find((c) => c.id === courseId && c.department_id === dept.id);
+    if (!course) return err403();
+    const enrolledIds = db.enrollments.filter((e) => e.course_id === courseId).map((e) => e.student_id);
+    deptStudents = deptStudents.filter((s) => enrolledIds.includes(s.id));
+  }
+  if (level) deptStudents = deptStudents.filter((s) => String(s.level ?? "") === level);
 
   const leaderboard = deptStudents.map((s) => ({
     student_id: s.id,
     full_name: s.full_name,
+    level: s.level ?? null,
     points: db.points_ledger
       .filter((p) => p.student_id === s.id && p.month === currentMonth)
       .reduce((sum, p) => sum + p.points, 0),
@@ -220,6 +230,7 @@ export function handleAdminPoints(db, user) {
     student_id: entry.student_id,
     full_name: entry.full_name,
     points: entry.points,
+    level: entry.level,
   }));
 
   return ok(leaderboard);

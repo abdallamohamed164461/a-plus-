@@ -117,8 +117,13 @@ export async function reactivateAdminStudent(id) {
  *   courses: Array<{ id: string, code: string, title: string }>
  * }>>}
  */
-export async function getAdminDoctors() {
-  return request("/admin/doctors");
+export async function getAdminDoctors(search, courseId, status) {
+  const params = new URLSearchParams();
+  if (search?.trim()) params.set("search", search.trim());
+  if (courseId) params.set("course_id", courseId);
+  if (status) params.set("status", status);
+  const query = params.size ? `?${params.toString()}` : "";
+  return request(`/admin/doctors${query}`);
 }
 
 /**
@@ -271,7 +276,8 @@ export async function unenrollStudent(courseId, studentId) {
  *   course_title: string,
  *   total_sessions: number,
  *   avg_attendance_rate: number,
- *   at_risk_count: number
+ *   at_risk_count: number,
+ *   warning_count: number
  * }>>}
  */
 export async function getAdminAttendance() {
@@ -285,11 +291,16 @@ export async function getAdminAttendance() {
  *   rank: number,
  *   student_id: string,
  *   full_name: string,
+ *   level: string|null,
  *   points: number
  * }>>}
  */
-export async function getAdminPoints() {
-  return request("/admin/points");
+export async function getAdminPoints(courseId, level) {
+  const params = new URLSearchParams();
+  if (courseId) params.set("course_id", courseId);
+  if (level) params.set("level", level);
+  const query = params.size ? `?${params.toString()}` : "";
+  return request(`/admin/points${query}`);
 }
 
 /* ---------- 6. Messages & Inbox ---------- */

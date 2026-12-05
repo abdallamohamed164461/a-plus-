@@ -269,11 +269,26 @@ export function handleAdminReactivateStudent(db, user, studentId) {
 }
 
 /** GET /admin/doctors */
-export function handleAdminGetDoctors(db, user) {
+export function handleAdminGetDoctors(db, user, query) {
   const dept = adminOwnsDept(db, user);
   if (!dept) return err403();
 
-  const doctors = db.users.filter((u) => u.role === "doctor" && u.department_id === dept.id);
+  const search = query?.get("search")?.trim().toLowerCase();
+  const courseId = query?.get("course_id");
+  const status = query?.get("status");
+  let doctors = db.users.filter((u) => u.role === "doctor" && u.department_id === dept.id);
+  if (search) {
+    doctors = doctors.filter((d) => [d.full_name, d.email, d.university_id].some((value) =>
+      String(value ?? "").toLowerCase().includes(search)
+    ));
+  }
+  if (courseId) {
+    const course = db.courses.find((c) => c.id === courseId && c.department_id === dept.id);
+    if (!course) return err403();
+    doctors = doctors.filter((d) => course.doctor_id === d.id);
+  }
+  if (status === "active") doctors = doctors.filter((d) => !d.disabled);
+  if (status === "disabled") doctors = doctors.filter((d) => d.disabled);
   const result = doctors.map((d) => ({
     id: d.id,
     full_name: d.full_name,
