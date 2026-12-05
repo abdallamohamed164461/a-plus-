@@ -47,15 +47,15 @@ function renderDashboard(data) {
   const page = document.createElement("section");
   page.className = "page-stack";
   const fullName = getCurrentUser()?.full_name || STRINGS.roles.doctor;
-  const firstName = fullName.trim().split(/\s+/)[0];
+  const firstName = fullName.trim().replace(/^Dr\.?\s*/i, "").split(/\s+/)[0];
   const hero = document.createElement("section");
   hero.className = "card card--hero page-stack";
   const welcome = document.createElement("h2");
-  welcome.textContent = STRINGS.dashboard.welcomeDoctor(firstName);
+  welcome.textContent = STRINGS.dashboard.welcomeDoctor(`Dr. ${firstName}`);
   const lead = document.createElement("p");
   lead.textContent = STRINGS.dashboard.doctorLead;
   const active = document.createElement("p");
-  active.textContent = `${data.summary.active_courses_count} ${STRINGS.courses.title} · ${data.summary.total_enrolled_students} ${STRINGS.courses.enrolled}`;
+  active.textContent = `${data.summary.active_courses_count} ${STRINGS.courses.title}`;
   hero.append(welcome, lead, active);
 
   const deadlines = collectDeadlines(data.assignments, data.quizzes);

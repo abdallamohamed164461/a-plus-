@@ -1,0 +1,578 @@
+/* ==========================================================================
+   css/splash.css - Classy session splash shared by login and role layouts.
+   Depends on css/tokens.css and css/motion.css.
+   ========================================================================== */
+
+/* ------------------------------------------------------------------------
+   1. Splash root and page lock
+   ------------------------------------------------------------------------ */
+.a-plus-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  opacity: 0;
+  transition:
+    opacity var(--duration-splash-exit) var(--ease-out),
+    transform var(--duration-splash-exit) var(--ease-out);
+}
+
+.a-plus-splash::before,
+.a-plus-splash::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  width: 190px;
+  height: 190px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.a-plus-splash::before {
+  left: -82px;
+  bottom: -96px;
+  box-shadow:
+    34px -18px 0 -32px var(--surface),
+    34px -18px 0 -31px var(--border);
+}
+
+.a-plus-splash::after {
+  top: -112px;
+  right: -88px;
+  box-shadow:
+    -28px 18px 0 -32px var(--surface),
+    -28px 18px 0 -31px var(--border);
+}
+
+.a-plus-splash.is-visible {
+  opacity: 1;
+}
+
+.a-plus-splash.is-exiting {
+  opacity: 0;
+  transform: scale(1.01);
+  pointer-events: none;
+}
+
+.a-plus-splash.is-paused *,
+.a-plus-splash.is-paused *::before,
+.a-plus-splash.is-paused *::after {
+  animation-play-state: paused !important;
+}
+
+body.a-plus-splash-lock {
+  overflow: hidden;
+}
+
+body.a-plus-splash-reduced *,
+body.a-plus-splash-reduced *::before,
+body.a-plus-splash-reduced *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ------------------------------------------------------------------------
+   2. Visually hidden and decorative background
+   ------------------------------------------------------------------------ */
+.a-plus-splash__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.a-plus-splash__background,
+.a-plus-splash__background * {
+  pointer-events: none;
+}
+
+.a-plus-splash__blob {
+  position: absolute;
+  z-index: 0;
+  border-radius: var(--radius-full);
+  filter: blur(var(--space-32));
+  opacity: 0.34;
+  will-change: transform, opacity;
+  animation: splash-blur-drift var(--duration-splash-blob) var(--ease-out) infinite alternate;
+}
+
+.a-plus-splash__blob--one {
+  width: 28vw;
+  height: 28vw;
+  left: -10vw;
+  top: -12vw;
+  background: var(--bg-glow-blue);
+}
+
+.a-plus-splash__blob--two {
+  width: 24vw;
+  height: 24vw;
+  right: -8vw;
+  bottom: -10vw;
+  background: var(--bg-glow-aqua);
+  animation-delay: -4s;
+}
+
+.a-plus-splash__blob--three {
+  width: 16vw;
+  height: 16vw;
+  right: 20%;
+  top: 12%;
+  background: var(--bg-glow-blue);
+  animation-delay: -6s;
+}
+
+.a-plus-splash__ripple {
+  position: absolute;
+  z-index: 0;
+  width: 280px;
+  height: 280px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  opacity: 0.16;
+  will-change: transform, opacity;
+  animation: splash-ripple var(--duration-splash-ripple) var(--ease-out) infinite;
+}
+
+.a-plus-splash__ripple--left {
+  left: -145px;
+  top: -112px;
+}
+
+.a-plus-splash__ripple--right {
+  right: -155px;
+  bottom: -150px;
+  animation-delay: -2.5s;
+}
+
+.a-plus-splash__dot {
+  position: absolute;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--aqua);
+  opacity: 0.72;
+  will-change: transform;
+  animation: splash-dot-float var(--duration-splash-dot-float) var(--ease-out) infinite;
+}
+
+.a-plus-splash__dot--one {
+  left: 16%;
+  top: 18%;
+}
+
+.a-plus-splash__dot--two {
+  right: 17%;
+  bottom: 20%;
+  animation-delay: -2.4s;
+}
+
+.a-plus-splash__snowflake {
+  position: absolute;
+  z-index: 1;
+  color: var(--surface);
+  font-family: var(--font-heading);
+  opacity: 0.82;
+  will-change: transform, opacity;
+  animation: splash-snowflake var(--duration-splash-snowflake) var(--ease-out) infinite;
+  text-shadow: var(--shadow-card);
+}
+
+.a-plus-splash__snowflake--one {
+  left: 22%;
+  top: 34%;
+  font-size: 12px;
+}
+
+.a-plus-splash__snowflake--two {
+  right: 21%;
+  top: 28%;
+  font-size: 16px;
+  animation-delay: -2s;
+}
+
+.a-plus-splash__snowflake--three {
+  left: 27%;
+  bottom: 24%;
+  font-size: 10px;
+  animation-delay: -4s;
+}
+
+/* ------------------------------------------------------------------------
+   3. Top-right tagline
+   ------------------------------------------------------------------------ */
+.a-plus-splash__tagline {
+  position: absolute;
+  z-index: 3;
+  top: var(--space-24);
+  right: var(--space-32);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-family: var(--font-heading);
+  font-size: var(--font-size-12);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.a-plus-splash__tagline-word {
+  opacity: 0;
+  transform: translateY(4px);
+  animation: splash-tagline-word var(--duration-splash-enter) var(--ease-out) forwards;
+}
+
+.a-plus-splash__tagline-word:nth-child(1) {
+  animation-delay: var(--delay-splash-tagline-base);
+}
+
+.a-plus-splash__tagline-word:nth-child(2) {
+  animation-delay: calc(var(--delay-splash-tagline-base) + var(--delay-splash-heading-word));
+}
+
+.a-plus-splash__tagline-word:nth-child(3) {
+  animation-delay: calc(var(--delay-splash-tagline-base) + var(--delay-splash-heading-word) * 2);
+}
+
+.a-plus-splash__tagline-separator {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+/* ------------------------------------------------------------------------
+   4. Center content
+   ------------------------------------------------------------------------ */
+.a-plus-splash__center {
+  position: relative;
+  z-index: 2;
+  width: min(460px, calc(100vw - var(--space-32)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transform: translateY(-13vh);
+}
+
+.a-plus-splash__logo-wrap {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  margin-bottom: var(--space-8);
+  opacity: 0;
+  filter: blur(8px);
+  transform: scale(0.94);
+  animation: splash-logo-enter var(--duration-splash-enter) var(--ease-out) var(--delay-splash-logo-enter) forwards;
+  will-change: transform, opacity, filter;
+}
+
+.a-plus-splash__logo-wrap::before,
+.a-plus-splash__logo-wrap::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  border-radius: var(--radius-full);
+  pointer-events: none;
+}
+
+.a-plus-splash__logo-wrap::before {
+  inset: -10px;
+  border: 1px solid var(--border);
+  opacity: 0.56;
+  animation: splash-logo-float var(--duration-splash-logo-loop) var(--ease-out) var(--delay-splash-logo-loop) infinite;
+}
+
+.a-plus-splash__logo-wrap::after {
+  inset: -22px;
+  border: 1px solid var(--border-light);
+  opacity: 0.38;
+  transform: scale(0.96);
+  animation: splash-halo var(--duration-splash-halo) var(--ease-out) infinite alternate;
+}
+
+.a-plus-splash__halo {
+  position: absolute;
+  inset: -16px;
+  border-radius: var(--radius-full);
+  background: var(--bg-glow-blue);
+  opacity: 0.22;
+  filter: blur(var(--space-16));
+  animation: splash-halo var(--duration-splash-halo) var(--ease-out) infinite alternate;
+  will-change: transform, opacity;
+}
+
+.a-plus-splash__logo {
+  position: relative;
+  z-index: 2;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  animation: splash-logo-float var(--duration-splash-logo-loop) var(--ease-out) var(--delay-splash-logo-loop) infinite;
+  will-change: transform;
+}
+
+.a-plus-splash__logo-glint {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 34%, var(--surface) 50%, transparent 66%);
+  opacity: 0;
+  transform: translateX(-80%) skewX(-12deg);
+  -webkit-mask-image: url("../images/logo.png");
+  mask-image: url("../images/logo.png");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  pointer-events: none;
+  animation: splash-logo-glint var(--duration-splash-glint) var(--ease-out) var(--delay-splash-logo-glint) infinite;
+  will-change: transform, opacity;
+}
+
+.a-plus-splash__heading {
+  min-height: var(--line-height-32);
+  margin: 0;
+  transform: translateY(-8px);
+  color: var(--navy-900);
+  font-family: var(--font-brand);
+  font-size: clamp(20px, 3vw, 28px);
+  line-height: var(--line-height-32);
+  letter-spacing: -0.02em;
+}
+
+.a-plus-splash__heading-word {
+  display: inline-block;
+  margin-right: 0.16em;
+  opacity: 0;
+  transform: translateY(8px);
+  animation: splash-word-reveal var(--duration-splash-enter) var(--ease-out) forwards;
+  animation-delay: calc(var(--word-index, 0) * var(--delay-splash-heading-word));
+}
+
+.a-plus-splash__heading-brand {
+  position: relative;
+  color: var(--primary);
+  margin-right: 0;
+}
+
+.a-plus-splash__heading-brand::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, var(--surface) 50%, transparent 62%);
+  transform: translateX(-70%);
+  opacity: 0;
+  animation: splash-brand-shimmer var(--duration-splash-brand-shimmer) var(--ease-out) var(--delay-splash-brand-shimmer) 1;
+  will-change: transform, opacity;
+}
+
+.a-plus-splash__status {
+  min-height: var(--line-height-20);
+  margin: var(--space-8) 0 var(--space-16);
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-20);
+  transition:
+    opacity var(--duration-splash-status) var(--ease-out),
+    transform var(--duration-splash-status) var(--ease-out);
+}
+
+.a-plus-splash__status.is-changing {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.a-plus-splash__progress {
+  position: relative;
+  width: min(220px, 62vw);
+  height: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+
+.a-plus-splash__progress-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--secondary), var(--aqua));
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+
+.a-plus-splash__progress-highlight {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 36px;
+  background: linear-gradient(90deg, transparent, var(--surface), transparent);
+  opacity: 0.58;
+  transform: translateX(-40px);
+  animation: splash-progress-highlight var(--duration-splash-progress-highlight) var(--ease-out) infinite;
+  will-change: transform;
+}
+
+/* ------------------------------------------------------------------------
+   5. Error state
+   ------------------------------------------------------------------------ */
+.a-plus-splash__error {
+  display: none;
+  width: min(320px, 82vw);
+  text-align: center;
+}
+
+.a-plus-splash__error.is-visible {
+  display: block;
+}
+
+.a-plus-splash__error-message {
+  margin: 0 0 var(--space-16);
+  color: var(--text-strong);
+  font-family: var(--font-heading);
+  font-size: var(--font-size-16);
+  line-height: var(--line-height-24);
+}
+
+.a-plus-splash__actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
+.a-plus-splash__action {
+  min-height: 40px;
+  padding: 0 var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--primary);
+  font: 600 var(--font-size-14) / 1 var(--font-body);
+  cursor: pointer;
+}
+
+.a-plus-splash__action--primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--text-inverse);
+}
+
+/* ------------------------------------------------------------------------
+   6. Keyframes
+   ------------------------------------------------------------------------ */
+@keyframes splash-blur-drift {
+  from { opacity: 0.28; transform: translate3d(-8px, -4px, 0) scale(0.96); }
+  to { opacity: 0.42; transform: translate3d(10px, 8px, 0) scale(1.04); }
+}
+
+@keyframes splash-ripple {
+  0% { opacity: 0.08; transform: scale(0.88); }
+  55% { opacity: 0.18; }
+  100% { opacity: 0.04; transform: scale(1.16); }
+}
+
+@keyframes splash-dot-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(4px, -7px, 0); }
+}
+
+@keyframes splash-snowflake {
+  0%, 100% { opacity: 0.54; transform: translateY(0) rotate(0deg); }
+  50% { opacity: 0.86; transform: translateY(-9px) rotate(10deg); }
+}
+
+@keyframes splash-tagline-word {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes splash-logo-enter {
+  0% { opacity: 0; filter: blur(8px); transform: scale(0.94); }
+  100% { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+
+@keyframes splash-halo {
+  from { opacity: 0.16; transform: scale(0.94); }
+  to { opacity: 0.32; transform: scale(1.08); }
+}
+
+@keyframes splash-logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes splash-logo-glint {
+  0%, 74% { opacity: 0; transform: translateX(-80%) skewX(-12deg); }
+  82% { opacity: 0.34; }
+  100% { opacity: 0; transform: translateX(80%) skewX(-12deg); }
+}
+
+@keyframes splash-word-reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes splash-brand-shimmer {
+  0%, 72% { opacity: 0; transform: translateX(-70%); }
+  84% { opacity: 0.34; }
+  100% { opacity: 0; transform: translateX(70%); }
+}
+
+@keyframes splash-progress-highlight {
+  from { transform: translateX(-40px); }
+  to { transform: translateX(220px); }
+}
+
+/* ------------------------------------------------------------------------
+   7. Reduced motion and responsive
+   ------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce), body.a-plus-splash-reduced {
+  .a-plus-splash *,
+  .a-plus-splash *::before,
+  .a-plus-splash *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .a-plus-splash__logo-wrap,
+  .a-plus-splash__heading-word,
+  .a-plus-splash__tagline-word {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .a-plus-splash__tagline {
+    top: var(--space-16);
+    right: var(--space-16);
+    font-size: 10px;
+  }
+
+  .a-plus-splash__center {
+    width: min(360px, calc(100vw - var(--space-32)));
+    transform: translateY(-8vh);
+  }
+
+  .a-plus-splash__logo-wrap,
+  .a-plus-splash__logo {
+    width: 64px;
+    height: 64px;
+  }
+}

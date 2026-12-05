@@ -369,7 +369,7 @@ export async function getUnreadCount() {
 /**
  * Submits a rating for a lecture or doctor.
  *
- * @param {{ target_type: 'lecture'|'doctor', target_id: string, course_id?: string, score: number, comment?: string }} ratingData
+ * @param {{ target_type: 'lecture'|'doctor', target_id: string, course_id?: string, lecture_id?: string|null, score: number, comment?: string }} ratingData
  * @returns {Promise<object>}
  */
 export async function submitRating(ratingData) {
@@ -377,4 +377,9 @@ export async function submitRating(ratingData) {
     method: "POST",
     body: ratingData,
   });
+}
+
+/** Retrieves the authenticated student's own submitted lecture and doctor ratings. */
+export async function getStudentRatings() {
+  return request("/student/ratings");
 }

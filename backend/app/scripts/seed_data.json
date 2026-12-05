@@ -1545,6 +1545,76 @@
       "created_at": "2026-10-07T14:00:00Z"
     },
     {
+      "id": "rat-10",
+      "student_id": "usr-3",
+      "target_type": "lecture",
+      "target_id": "lec-a1",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "Excellent examples and clear answers to student questions.",
+      "created_at": "2026-10-06T13:00:00Z"
+    },
+    {
+      "id": "rat-11",
+      "student_id": "usr-4",
+      "target_type": "lecture",
+      "target_id": "lec-a1",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "Useful overview, but I would like more diagrams.",
+      "created_at": "2026-10-06T13:30:00Z"
+    },
+    {
+      "id": "rat-12",
+      "student_id": "usr-5",
+      "target_type": "lecture",
+      "target_id": "lec-a1",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "The trade-off comparison was very easy to understand.",
+      "created_at": "2026-10-06T14:00:00Z"
+    },
+    {
+      "id": "rat-13",
+      "student_id": "usr-2",
+      "target_type": "lecture",
+      "target_id": "lec-a2",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "Good structure. The final summary helped me review the topic.",
+      "created_at": "2026-10-13T12:30:00Z"
+    },
+    {
+      "id": "rat-14",
+      "student_id": "usr-3",
+      "target_type": "lecture",
+      "target_id": "lec-a2",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "The hexagonal architecture example was practical.",
+      "created_at": "2026-10-13T13:00:00Z"
+    },
+    {
+      "id": "rat-15",
+      "student_id": "usr-4",
+      "target_type": "lecture",
+      "target_id": "lec-a2",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "Clear explanation and helpful practice questions.",
+      "created_at": "2026-10-13T13:30:00Z"
+    },
+    {
+      "id": "rat-16",
+      "student_id": "usr-5",
+      "target_type": "lecture",
+      "target_id": "lec-a2",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "One of the clearest architecture lectures this month.",
+      "created_at": "2026-10-13T14:00:00Z"
+    },
+    {
       "id": "rat-5",
       "student_id": "usr-1",
       "target_type": "doctor",
@@ -1593,6 +1663,348 @@
       "score": 4,
       "comment": "Solid practical lab sessions with PostgreSQL and normalization exercises.",
       "created_at": "2026-10-22T14:30:00Z"
+    },
+    {
+      "id": "rat-17",
+      "student_id": "usr-2",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "Good energy and clear responses during Lecture 1.",
+      "created_at": "2026-10-06T14:30:00Z"
+    },
+    {
+      "id": "rat-18",
+      "student_id": "usr-3",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "The explanations were organized and engaging.",
+      "created_at": "2026-10-06T15:00:00Z"
+    },
+    {
+      "id": "rat-19",
+      "student_id": "usr-4",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "Helpful examples, especially for the practical trade-offs.",
+      "created_at": "2026-10-06T15:30:00Z"
+    },
+    {
+      "id": "rat-20",
+      "student_id": "usr-3",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "Excellent step-by-step explanation of the architecture layers.",
+      "created_at": "2026-10-13T14:30:00Z"
+    },
+    {
+      "id": "rat-21",
+      "student_id": "usr-4",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "The diagram and examples made the topic easier.",
+      "created_at": "2026-10-13T15:00:00Z"
+    },
+    {
+      "id": "rat-22",
+      "student_id": "usr-5",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "Very patient and clear throughout the lecture.",
+      "created_at": "2026-10-13T15:30:00Z"
+    },
+    {
+      "id": "rat-23",
+      "student_id": "usr-1",
+      "target_type": "lecture",
+      "target_id": "lec-a3",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "The CQRS example was realistic and easy to follow.",
+      "created_at": "2026-10-20T12:00:00Z"
+    },
+    {
+      "id": "rat-24",
+      "student_id": "usr-2",
+      "target_type": "lecture",
+      "target_id": "lec-a3",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "Good lecture. More time for event-driven patterns would be useful.",
+      "created_at": "2026-10-20T12:30:00Z"
+    },
+    {
+      "id": "rat-25",
+      "student_id": "usr-3",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "Excellent explanation of event-driven boundaries.",
+      "created_at": "2026-10-20T13:00:00Z"
+    },
+    {
+      "id": "rat-26",
+      "student_id": "usr-4",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "Clear pacing and useful comparison between the patterns.",
+      "created_at": "2026-10-20T13:30:00Z"
+    },
+    {
+      "id": "rat-27",
+      "student_id": "usr-1",
+      "target_type": "lecture",
+      "target_id": "lec-b1",
+      "course_id": "crs-b",
+      "score": 4,
+      "comment": "The process and thread examples were easy to understand.",
+      "created_at": "2026-10-07T14:30:00Z"
+    },
+    {
+      "id": "rat-28",
+      "student_id": "usr-2",
+      "target_type": "lecture",
+      "target_id": "lec-b1",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "Very clear introduction to operating-system fundamentals.",
+      "created_at": "2026-10-07T15:00:00Z"
+    },
+    {
+      "id": "rat-29",
+      "student_id": "usr-3",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "The doctor made concurrency concepts approachable.",
+      "created_at": "2026-10-07T15:30:00Z"
+    },
+    {
+      "id": "rat-30",
+      "student_id": "usr-4",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-b",
+      "score": 4,
+      "comment": "Helpful examples and clear replies to questions.",
+      "created_at": "2026-10-07T16:00:00Z"
+    },
+    {
+      "id": "rat-31",
+      "student_id": "usr-2",
+      "target_type": "lecture",
+      "target_id": "lec-b2",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "The CPU scheduling comparison was excellent.",
+      "created_at": "2026-10-14T14:00:00Z"
+    },
+    {
+      "id": "rat-32",
+      "student_id": "usr-3",
+      "target_type": "lecture",
+      "target_id": "lec-b2",
+      "course_id": "crs-b",
+      "score": 4,
+      "comment": "Good examples, but a few more worked problems would help.",
+      "created_at": "2026-10-14T14:30:00Z"
+    },
+    {
+      "id": "rat-33",
+      "student_id": "usr-4",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "The instructor explained each scheduling algorithm clearly.",
+      "created_at": "2026-10-14T15:00:00Z"
+    },
+    {
+      "id": "rat-34",
+      "student_id": "usr-1",
+      "target_type": "lecture",
+      "target_id": "lec-b3",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "The deadlock scenarios were practical and memorable.",
+      "created_at": "2026-10-21T14:00:00Z"
+    },
+    {
+      "id": "rat-35",
+      "student_id": "usr-5",
+      "target_type": "doctor",
+      "target_id": "usr-6",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "Well structured and very responsive to questions.",
+      "created_at": "2026-10-21T15:00:00Z"
+    },
+    {
+      "id": "rat-36",
+      "student_id": "usr-1",
+      "target_type": "lecture",
+      "target_id": "lec-c1",
+      "course_id": "crs-c",
+      "score": 5,
+      "comment": "REST principles were explained with clear API examples.",
+      "created_at": "2026-10-07T12:00:00Z"
+    },
+    {
+      "id": "rat-37",
+      "student_id": "usr-2",
+      "target_type": "doctor",
+      "target_id": "usr-7",
+      "course_id": "crs-c",
+      "score": 5,
+      "comment": "Excellent real-world REST examples.",
+      "created_at": "2026-10-07T13:00:00Z"
+    },
+    {
+      "id": "rat-38",
+      "student_id": "usr-3",
+      "target_type": "lecture",
+      "target_id": "lec-c2",
+      "course_id": "crs-c",
+      "score": 4,
+      "comment": "Useful API versioning discussion.",
+      "created_at": "2026-10-14T12:00:00Z"
+    },
+    {
+      "id": "rat-39",
+      "student_id": "usr-4",
+      "target_type": "doctor",
+      "target_id": "usr-7",
+      "course_id": "crs-c",
+      "lecture_id": "lec-c2",
+      "score": 5,
+      "comment": "Clear, practical, and easy to apply.",
+      "created_at": "2026-10-14T13:00:00Z"
+    },
+    {
+      "id": "rat-40",
+      "student_id": "usr-5",
+      "target_type": "lecture",
+      "target_id": "lec-c3",
+      "course_id": "crs-c",
+      "score": 5,
+      "comment": "JWT and OAuth topics were explained very well.",
+      "created_at": "2026-10-21T12:00:00Z"
+    },
+    {
+      "id": "rat-41",
+      "student_id": "usr-2",
+      "target_type": "doctor",
+      "target_id": "usr-7",
+      "course_id": "crs-c",
+      "lecture_id": "lec-c3",
+      "score": 4,
+      "comment": "Strong examples and helpful security guidance.",
+      "created_at": "2026-10-21T13:00:00Z"
+    },
+    {
+      "id": "rat-42",
+      "student_id": "usr-1",
+      "target_type": "lecture",
+      "target_id": "lec-a1",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "The architecture overview was clear and the examples were practical.",
+      "created_at": "2026-10-06T15:45:00Z"
+    },
+    {
+      "id": "rat-43",
+      "student_id": "usr-2",
+      "target_type": "lecture",
+      "target_id": "lec-a2",
+      "course_id": "crs-a",
+      "score": 4,
+      "comment": "I liked the layered architecture diagram. One more example would help.",
+      "created_at": "2026-10-13T15:45:00Z"
+    },
+    {
+      "id": "rat-44",
+      "student_id": "usr-3",
+      "target_type": "lecture",
+      "target_id": "lec-a3",
+      "course_id": "crs-a",
+      "score": 5,
+      "comment": "The CQRS explanation and trade-off discussion were excellent.",
+      "created_at": "2026-10-20T15:45:00Z"
+    },
+    {
+      "id": "rat-45",
+      "student_id": "usr-2",
+      "target_type": "lecture",
+      "target_id": "lec-b1",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "Processes and threads were explained in a very simple way.",
+      "created_at": "2026-10-07T16:30:00Z"
+    },
+    {
+      "id": "rat-46",
+      "student_id": "usr-3",
+      "target_type": "lecture",
+      "target_id": "lec-b2",
+      "course_id": "crs-b",
+      "score": 4,
+      "comment": "The scheduling algorithms need more worked examples, but the lecture was clear.",
+      "created_at": "2026-10-14T16:30:00Z"
+    },
+    {
+      "id": "rat-47",
+      "student_id": "usr-4",
+      "target_type": "lecture",
+      "target_id": "lec-b3",
+      "course_id": "crs-b",
+      "score": 5,
+      "comment": "The deadlock scenarios helped me understand prevention strategies.",
+      "created_at": "2026-10-21T16:30:00Z"
+    },
+    {
+      "id": "rat-48",
+      "student_id": "usr-3",
+      "target_type": "lecture",
+      "target_id": "lec-c1",
+      "course_id": "crs-c",
+      "score": 5,
+      "comment": "The REST constraints were demonstrated with useful API examples.",
+      "created_at": "2026-10-07T14:30:00Z"
+    },
+    {
+      "id": "rat-49",
+      "student_id": "usr-4",
+      "target_type": "lecture",
+      "target_id": "lec-c2",
+      "course_id": "crs-c",
+      "score": 4,
+      "comment": "A useful lecture on API design and versioning.",
+      "created_at": "2026-10-14T14:30:00Z"
+    },
+    {
+      "id": "rat-50",
+      "student_id": "usr-5",
+      "target_type": "lecture",
+      "target_id": "lec-c3",
+      "course_id": "crs-c",
+      "score": 5,
+      "comment": "The JWT and OAuth flow diagrams made the security concepts much clearer.",
+      "created_at": "2026-10-21T14:30:00Z"
     }
   ],
   "todos": [

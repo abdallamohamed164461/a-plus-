@@ -296,8 +296,23 @@ export function handleStudentProfile(db, user) {
 }
 
 /** POST /student/ratings */
+export function handleStudentGetRatings(db, user) {
+  return ok(db.ratings
+    .filter((rating) => rating.student_id === user.id)
+    .map((rating) => ({
+      id: rating.id,
+      target_type: rating.target_type,
+      target_id: rating.target_id,
+      course_id: rating.course_id,
+      lecture_id: rating.lecture_id ?? null,
+      score: rating.score,
+      comment: rating.comment,
+      created_at: rating.created_at,
+    })));
+}
+
 export function handleStudentRating(db, user, body) {
-  const { target_type, target_id, course_id, score, comment } = body ?? {};
+  const { target_type, target_id, course_id, lecture_id, score, comment } = body ?? {};
 
   if (!["lecture", "doctor"].includes(target_type)) {
     return err422({ target_type: "Must be 'lecture' or 'doctor'." });
@@ -314,6 +329,7 @@ export function handleStudentRating(db, user, body) {
 
   const enrolledIds = studentCourseIds(db, user.id);
   let resolvedCourseId;
+  let resolvedLectureId = lecture_id || null;
   if (target_type === "lecture") {
     const lecture = db.lectures.find((item) => item.id === target_id);
     if (!lecture) return err404("Lecture");
@@ -321,6 +337,7 @@ export function handleStudentRating(db, user, body) {
       return err422({ course_id: "course_id must match the lecture's course." });
     }
     resolvedCourseId = lecture.course_id;
+    resolvedLectureId = lecture.id;
   } else {
     const doctor = db.users.find((item) => item.id === target_id && item.role === "doctor");
     if (!doctor) return err404("Doctor");
@@ -330,21 +347,31 @@ export function handleStudentRating(db, user, body) {
       : doctorCourses.find((course) => enrolledIds.includes(course.id));
     if (!matchingCourse) return err403();
     resolvedCourseId = matchingCourse.id;
+    if (resolvedLectureId) {
+      const lecture = db.lectures.find((item) => item.id === resolvedLectureId);
+      if (!lecture || lecture.course_id !== resolvedCourseId) return err422({ lecture_id: "Lecture does not belong to this course." });
+    }
   }
   if (!enrolledIds.includes(resolvedCourseId)) return err403();
 
-  // Cooldown check
-  const cooldownDays = db.settings?.rating_cooldown_days ?? RATING_COOLDOWN_DAYS;
-  const cooldownMs = cooldownDays * 24 * 60 * 60 * 1000;
-  const recent = db.ratings.find(
-    (r) =>
-      r.student_id  === user.id &&
-      r.target_type === target_type &&
-      r.target_id   === target_id &&
-      getNow() - new Date(r.created_at) < cooldownMs
-  );
-  if (recent) {
-    return fail(429, `You can rate this ${target_type} again in ${cooldownDays} days.`);
+  // Lecture ratings are permanently one submission per student per lecture.
+  if (target_type === "lecture") {
+    const recent = db.ratings.find((r) =>
+      r.student_id === user.id &&
+      r.target_type === "lecture" &&
+      r.target_id === target_id &&
+      (r.lecture_id || null) === (resolvedLectureId || null)
+    );
+    if (recent) return fail(429, "You have already submitted a rating for this lecture.");
+  } else {
+    const existing = db.ratings.find((r) =>
+      r.student_id === user.id &&
+      r.target_type === "doctor" &&
+      r.target_id === target_id &&
+      r.course_id === resolvedCourseId &&
+      !(r.lecture_id)
+    );
+    if (existing) return fail(429, "You have already submitted your rating for this doctor.");
   }
 
   const rating = {
@@ -353,6 +380,7 @@ export function handleStudentRating(db, user, body) {
     target_type,
     target_id,
     course_id:   resolvedCourseId,
+    lecture_id:  resolvedLectureId,
     score,
     comment:     comment?.trim() || null,
     created_at:  getNow().toISOString(),

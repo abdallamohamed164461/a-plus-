@@ -46,7 +46,7 @@ export const STRINGS = {
     profile: "Profile",
     adminDashboard: "Department Dashboard",
     adminStudents: "Students Directory",
-    adminDoctors: "Faculty Doctors",
+    adminDoctors: "Doctors",
     adminCourses: "Department Courses",
     adminAttendance: "Attendance Tracking",
     adminPoints: "Points Leaderboard",
@@ -101,6 +101,24 @@ export const STRINGS = {
     unauthorizedTitle: "Access Denied",
     unauthorizedMsg: "You must be signed in with a student account to view this page.",
     sessionExpired: "Your session has expired. Please log in again.",
+  },
+
+  splash: {
+    visuallyHidden: "Loading A Plus",
+    welcome: "Welcome to A Plus",
+    welcomeBack: "Welcome back",
+    welcomeBackName: (firstName) => `Welcome back, ${firstName}`,
+    taglineWords: ["LEARN", "GROW", "BUILD"],
+    steps: {
+      checkingSession: "Checking your session",
+      loadingProfile: "Loading your profile",
+      preparingDashboard: "Preparing your dashboard",
+      almostThere: "Almost there",
+      stillWorking: "Still working...",
+    },
+    errorMessage: "We could not reach the server",
+    retry: "Retry",
+    backToSignIn: "Back to sign in",
   },
 
   shared: {
@@ -546,7 +564,7 @@ export const STRINGS = {
 
   deanOverview: {
     welcome: (name) => `Welcome back, Prof. ${name}`,
-    summary: (depts, students, doctors, courses) => `Overseeing ${depts} departments, ${students} students, ${doctors} faculty doctors, and ${courses} courses.`,
+    summary: (depts, students, doctors, courses) => `Overseeing ${depts} departments, ${students} students, ${doctors} doctors, and ${courses} courses.`,
     students: "Students",
     doctors: "Doctors",
     courses: "Courses",
@@ -617,10 +635,12 @@ export const STRINGS = {
     attendanceRate: "Attendance Rate",
     submissionRate: "Submission Rate",
     avgGrade: "Avg Grade",
+    maxGrade: "Max Grade",
     atRiskCount: "At-Risk Count",
     absenceCount: "Absences",
     avgRating: "Avg Rating",
     ratingCount: "Rating Count",
+    ratingCountNote: "Rating Count is the number of anonymous doctor ratings submitted for this course.",
     comments: "Anonymous Comments",
     noComments: "No comments.",
     noData: "No data for the selected filters.",

@@ -18,6 +18,7 @@ import { showToast } from "../components/toast.js";
 const root = document.getElementById("page-content");
 const quizId = new URLSearchParams(location.search).get("id");
 let courses = [];
+let selectedCourseId = "";
 
 /** Mounts the doctor's quiz list, creation form, or selected results. */
 async function start() {
@@ -56,12 +57,38 @@ function renderQuizList(quizzes) {
   const title = document.createElement("h2");
   title.textContent = STRINGS.quizzes.title;
   page.append(title, createQuizForm());
+  const filter = document.createElement("div");
+  filter.className = "quiz-course-tabs";
+  filter.setAttribute("aria-label", STRINGS.quizzes.course);
+
+  const allCourse = document.createElement("button");
+  allCourse.type = "button";
+  allCourse.className = selectedCourseId ? "btn btn-secondary" : "btn btn-primary";
+  allCourse.textContent = "All courses";
+  allCourse.addEventListener("click", () => {
+    selectedCourseId = "";
+    renderQuizList(quizzes);
+  });
+  filter.append(allCourse);
+
+  courses.forEach((course) => {
+    const courseButton = document.createElement("button");
+    courseButton.type = "button";
+    courseButton.className = selectedCourseId === course.id ? "btn btn-primary" : "btn btn-secondary";
+    courseButton.textContent = `${course.code} — ${course.title}`;
+    courseButton.addEventListener("click", () => {
+      selectedCourseId = course.id;
+      renderQuizList(quizzes);
+    });
+    filter.append(courseButton);
+  });
   const listHeading = document.createElement("h3");
   listHeading.textContent = STRINGS.quizzes.title;
   const list = document.createElement("div");
   list.className = "card-list";
-  if (!quizzes.length) list.append(createEmptyState(STRINGS.quizzes.noQuizzes));
-  quizzes.forEach((quiz) => {
+  const visible = quizzes.filter((quiz) => !selectedCourseId || quiz.course_id === selectedCourseId);
+  if (!visible.length) list.append(createEmptyState(STRINGS.quizzes.noQuizzes));
+  visible.forEach((quiz) => {
     const card = document.createElement("article");
     card.className = "card quiz-card";
     const heading = document.createElement("h3");
@@ -83,7 +110,7 @@ function renderQuizList(quizzes) {
     card.append(heading, status, course, activity, date, average, link);
     list.append(card);
   });
-  page.append(listHeading, list);
+  page.append(filter, listHeading, list);
   root.append(page);
 }
 

@@ -14,6 +14,7 @@ from app.core.security import hash_password
 from app.db.session import get_db
 from app.deps.auth import require_role
 from app.models.models import (
+    Assignment,
     AttendanceRecord,
     AttendanceSession,
     Broadcast,
@@ -269,6 +270,10 @@ def get_reports(
     user: User = Depends(require_role("super_admin")),
     db: Session = Depends(get_db),
 ) -> dict:
+    dept_map = {
+        dept.id: dept
+        for dept in db.scalars(select(Department)).all()
+    }
     stmt = select(Course)
     if department_id:
         stmt = stmt.where(Course.department_id == department_id)
@@ -283,6 +288,8 @@ def get_reports(
         present = sum(1 for r in records if r.status == "present")
         attendance_rows.append(
             {
+                "department_id": c.department_id,
+                "department_name": dept_map.get(c.department_id).name if c.department_id in dept_map else "",
                 "course_id": c.id,
                 "course_code": c.code,
                 "course_title": c.title,
@@ -290,12 +297,77 @@ def get_reports(
             }
         )
     ratings = db.scalars(select(Rating)).all()
+    submissions_rows = []
+    ratings_rows = []
+    at_risk_rows = []
+    threshold = _get_or_init_settings(db).absence_warning_threshold
+    for c in courses:
+        dept = dept_map.get(c.department_id)
+        assignments = db.scalars(select(Assignment).where(Assignment.course_id == c.id)).all()
+        assignment_ids = [assignment.id for assignment in assignments]
+        submissions = db.scalars(
+            select(Submission).where(
+                Submission.assignment_id.in_(assignment_ids),
+                Submission.doctor_final_grade.is_not(None),
+            )
+        ).all() if assignment_ids else []
+        grades = [submission.doctor_final_grade for submission in submissions if submission.doctor_final_grade is not None]
+        average_grade = round(sum(grades) / len(grades), 1) if grades else None
+        max_grade = max((assignment.max_grade for assignment in assignments), default=None)
+        submissions_rows.append({
+            "department_id": c.department_id,
+            "department_name": dept.name if dept else "",
+            "course_id": c.id,
+            "course_code": c.code,
+            "submission_rate": round((len(submissions) / max(db.scalar(select(func.count(Enrollment.id)).where(Enrollment.course_id == c.id)) or 0, 1)) * 100, 1) if submissions else 0,
+            "average_grade": average_grade,
+            "max_grade": max_grade,
+        })
+        course_ratings = [rating for rating in ratings if rating.target_type == "doctor" and rating.course_id == c.id]
+        average_rating = round(sum(rating.score for rating in course_ratings) / len(course_ratings), 2) if course_ratings else None
+        ratings_rows.append({
+            "department_id": c.department_id,
+            "department_name": dept.name if dept else "",
+            "course_id": c.id,
+            "course_code": c.code,
+            "average_doctor_rating": average_rating,
+            "doctor_rating_count": len(course_ratings),
+            "anonymous_comments": [
+                {"comment": rating.comment, "created_at": _iso(rating.created_at)}
+                for rating in course_ratings
+                if rating.comment
+            ],
+        })
+        sessions = db.scalars(select(AttendanceSession).where(AttendanceSession.course_id == c.id)).all()
+        session_ids = [session.id for session in sessions]
+        enrolled_ids = list(db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == c.id)).all())
+        at_risk_count = 0
+        for student_id in set(enrolled_ids):
+            absences = db.scalar(
+                select(func.count(AttendanceRecord.id)).where(
+                    AttendanceRecord.session_id.in_(session_ids),
+                    AttendanceRecord.student_id == student_id,
+                    AttendanceRecord.status == "absent",
+                )
+            ) if session_ids else 0
+            if (absences or 0) >= threshold:
+                at_risk_count += 1
+                at_risk_rows.append({
+                    "department_id": c.department_id,
+                    "department_name": dept.name if dept else "",
+                    "course_id": c.id,
+                    "course_code": c.code,
+                    "absence_count": int(absences or 0),
+                })
     return {
         "attendance": attendance_rows,
         "ratings": [
-            {"target_type": r.target_type, "score": r.score, "comment": r.comment}
-            for r in ratings
+            {"target_type": rating.target_type, "score": rating.score, "comment": rating.comment}
+            for rating in ratings
         ],
+        "submissions_and_grades": submissions_rows,
+        "doctor_ratings": ratings_rows,
+        "at_risk_students": at_risk_rows,
     }
 
 

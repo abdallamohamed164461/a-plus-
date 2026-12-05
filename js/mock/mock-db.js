@@ -29,7 +29,7 @@ import { SEED_BROADCASTS }           from "./seed/broadcasts.js";
 /* ---------- Constants ---------- */
 
 /** Increment whenever seed shape changes to force a DB reset for old sessions. */
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 /** localStorage key under which the entire database JSON is stored. */
 export const MOCK_DB_KEY = "aplus_mock_db";

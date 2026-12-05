@@ -77,6 +77,7 @@ async function loadPage() {
 
     // ── Top students (anonymous: rank + points) ──
     const topSec = section("Top Students (This Month)");
+    topSec.className = "dashboard-section department-detail-top";
     const entries = (data.top_students || []).map((e) => ({
       rank:   e.rank,
       name:   `Student #${e.rank}`,
@@ -103,7 +104,7 @@ async function loadPage() {
     content.append(atRiskSec);
 
     // ── Doctors list ──
-    const docSec = section("Faculty Doctors");
+    const docSec = section("Doctors");
     if (!data.doctors || !data.doctors.length) {
       docSec.append(createEmptyState("No doctors in this department."));
     } else {

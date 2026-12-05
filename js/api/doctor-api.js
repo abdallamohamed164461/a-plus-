@@ -95,8 +95,9 @@ export async function getDoctorCourse(id) {
  *   }>
  * }>>}
  */
-export async function getDoctorAssignments() {
-  return request("/doctor/assignments");
+export async function getDoctorAssignments(courseId) {
+  const query = courseId ? `?course_id=${encodeURIComponent(courseId)}` : "";
+  return request(`/doctor/assignments${query}`);
 }
 
 /**
@@ -191,8 +192,9 @@ export async function gradeAssignmentSubmission(submissionId, gradeData) {
  *   questions_count: number
  * }>>}
  */
-export async function getDoctorQuizzes() {
-  return request("/doctor/quizzes");
+export async function getDoctorQuizzes(courseId) {
+  const query = courseId ? `?course_id=${encodeURIComponent(courseId)}` : "";
+  return request(`/doctor/quizzes${query}`);
 }
 
 /**
@@ -234,6 +236,7 @@ export async function updateDoctorQuiz(quizId, quizData) {
  *   course_id: string,
  *   lecture_id: string|null,
  *   lecture_title: string,
+ *   lecture_number: number|null,
  *   date: string,
  *   method: string,
  *   present_count: number,
@@ -241,8 +244,9 @@ export async function updateDoctorQuiz(quizId, quizData) {
  *   total: number
  * }>>}
  */
-export async function getDoctorAttendanceSessions() {
-  return request("/doctor/attendance");
+export async function getDoctorAttendanceSessions(courseId) {
+  const query = courseId ? `?course_id=${encodeURIComponent(courseId)}` : "";
+  return request(`/doctor/attendance${query}`);
 }
 
 /**
@@ -261,6 +265,21 @@ export async function recordAttendanceSession(sessionData) {
   return request("/doctor/attendance", {
     method: "POST",
     body: sessionData,
+  });
+}
+
+/** Updates date, lecture, and student statuses for an existing attendance session. */
+export async function updateAttendanceSession(sessionId, sessionData) {
+  return request(`/doctor/attendance/${encodeURIComponent(sessionId)}`, {
+    method: "PATCH",
+    body: sessionData,
+  });
+}
+
+/** Deletes one doctor-owned attendance session and its attendance records. */
+export async function deleteAttendanceSession(sessionId) {
+  return request(`/doctor/attendance/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
   });
 }
 
@@ -311,12 +330,16 @@ export async function grantBonusPoints(studentId, bonusData) {
  *
  * @returns {Promise<Array<object>>}
  */
-export async function getDoctorMessages() {
-  return request("/doctor/messages");
+export async function getDoctorMessages(courseId) {
+  const query = courseId ? `?course_id=${encodeURIComponent(courseId)}` : "";
+  return request(`/doctor/messages${query}`);
 }
 
 /** Retrieves received doctor messages, newest first. */
-export async function getDoctorInbox() { return request("/doctor/inbox"); }
+export async function getDoctorInbox(courseId) {
+  const query = courseId ? `?course_id=${encodeURIComponent(courseId)}` : "";
+  return request(`/doctor/inbox${query}`);
+}
 
 /** Retrieves the unread received-message count for the doctor sidebar. */
 export async function getDoctorUnreadCount() { return request("/doctor/inbox/unread-count"); }

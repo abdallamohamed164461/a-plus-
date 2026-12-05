@@ -2,8 +2,14 @@
  * login.js – UI logic of the login page.
  * Flow: validate input → call api.login → save session → redirect by role.
  */
-import { login, saveSession, ApiError } from "./api.js";
-import { BRANDING, ROLE_ROUTES, STORAGE_KEYS } from "./config.js";
+import { login, saveSession, ApiError, getCurrentUser, isAuthenticated } from "./api.js";
+import { BRANDING, ROLE_ROUTES, STORAGE_KEYS, SPLASH_SESSION_STORAGE_KEY, SPLASH_LOGIN_MINIMUM_MS } from "./config.js";
+import { showSplash } from "./core/splash.js";
+import { STRINGS } from "./config/strings.js";
+import { getDashboardSummary, getProfile as getStudentProfile } from "./api/student-api.js";
+import { getDoctorDashboardSummary, getDoctorProfile } from "./api/doctor-api.js";
+import { getAdminDashboard, getAdminProfile } from "./api/admin-api.js";
+import { getDeanOverview, getDeanProfile } from "./api/dean-api.js";
 
 /* ---------- Falling snow effect onto the username field ---------- */
 (function initSnow() {
@@ -76,6 +82,56 @@ function mountBrandLogo() {
 }
 
 mountBrandLogo();
+
+/* ---------- Startup splash for an existing valid browser session ---------- */
+
+/** Creates real splash steps for the active role before redirecting. */
+function createLoginSplashSteps(role) {
+  const profileStep = {
+    name: "loadingProfile",
+    target: 48,
+    statusMessage: STRINGS.splash.steps.loadingProfile,
+  };
+  const dashboardStep = {
+    name: "preparingDashboard",
+    target: 90,
+    statusMessage: STRINGS.splash.steps.preparingDashboard,
+  };
+
+  if (role === "student") {
+    profileStep.run = getStudentProfile;
+    dashboardStep.run = getDashboardSummary;
+  } else if (role === "doctor") {
+    profileStep.run = getDoctorProfile;
+    dashboardStep.run = getDoctorDashboardSummary;
+  } else if (role === "department_admin") {
+    profileStep.run = getAdminProfile;
+    dashboardStep.run = getAdminDashboard;
+  } else {
+    profileStep.run = getDeanProfile;
+    dashboardStep.run = getDeanOverview;
+  }
+
+  return [
+    { name: "checkingSession", target: 12, statusMessage: STRINGS.splash.steps.checkingSession, run: () => Promise.resolve() },
+    profileStep,
+    dashboardStep,
+  ];
+}
+
+/** Shows the once-per-session splash before redirecting an existing valid session. */
+async function startExistingSessionSplash() {
+  if (!isAuthenticated()) return;
+  const user = getCurrentUser();
+  const target = ROLE_ROUTES[user?.role];
+  if (!target) return;
+  await showSplash({ steps: createLoginSplashSteps(user.role) });
+  if (!document.querySelector(".a-plus-splash")) {
+    window.location.replace(target);
+  }
+}
+
+startExistingSessionSplash();
 
 /* ---------- Restore Remember Me on page load ---------- */
 // لو المستخدم كان محدد Remember me بنرجع الـ identifier والـ password والـ checkbox متعلم تلقائياً
@@ -190,7 +246,12 @@ form.addEventListener("submit", async (event) => {
     }
 
     saveSession(session, remember.checked);
-    window.location.assign(target);       // success: go to the dashboard of this role
+    const completed = await showSplash({
+      force: true,
+      minimumDuration: SPLASH_LOGIN_MINIMUM_MS,
+      steps: createLoginSplashSteps(session.user.role),
+    });
+    if (completed) window.location.assign(target);
   } catch (error) {
     setFormError(messageFor(error));
     password.value = "";                  // never keep a failed password in the field

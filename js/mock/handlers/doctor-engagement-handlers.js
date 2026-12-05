@@ -14,10 +14,12 @@ import {
 } from "../mock-runtime.js";
 
 /** GET /doctor/attendance returns sessions belonging only to the authenticated doctor. */
-export function handleDoctorAttendance(db, user) {
+export function handleDoctorAttendance(db, user, query) {
   const myCourseIds = doctorCourseIds(db, user.id);
+  const courseId = query?.get("course_id");
+  if (courseId && !myCourseIds.includes(courseId)) return err403();
   const sessions = db.attendance_sessions
-    .filter((s) => myCourseIds.includes(s.course_id))
+    .filter((s) => myCourseIds.includes(s.course_id) && (!courseId || s.course_id === courseId))
     .map((s) => {
       const course    = db.courses.find((c) => c.id === s.course_id);
       const lecture   = db.lectures.find((l) => l.id === s.lecture_id);
@@ -30,11 +32,16 @@ export function handleDoctorAttendance(db, user) {
         course_id:     s.course_id,
         lecture_id:    s.lecture_id,
         lecture_title: lecture?.title ?? "",
+        lecture_number: lecture?.number ?? null,
         date:          s.date,
         method:        s.method,
         present_count: present,
         absent_count:  absent,
         total:         records.length,
+        records: records.map((record) => ({
+          student_id: record.student_id,
+          status: record.status,
+        })),
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -51,6 +58,12 @@ export function handleDoctorRecordAttendance(db, user, body) {
   }
   if (body.method !== undefined && !["manual", "dynamic_qr"].includes(body.method)) {
     return err422({ method: "method must be manual or dynamic_qr." });
+  }
+  if (body.lecture_id) {
+    const lecture = db.lectures.find((item) => item.id === body.lecture_id);
+    if (!lecture || lecture.course_id !== body.course_id) {
+      return err422({ lecture_id: "Lecture does not belong to this course." });
+    }
   }
 
   const enrolledStudentIds = db.enrollments
@@ -111,6 +124,73 @@ export function handleDoctorRecordAttendance(db, user, body) {
   return ok({ session_id: session.id, recorded: seenStudentIds.size }, 201);
 }
 
+/** PATCH /doctor/attendance/:id updates date and all student statuses. */
+export function handleDoctorUpdateAttendance(db, user, sessionId, body) {
+  const session = db.attendance_sessions.find((item) => item.id === sessionId);
+  if (!session) return err404("Attendance session");
+  if (!doctorOwnsCourse(db, user.id, session.course_id)) return err403();
+  if (body?.date !== undefined && !isValidDateOnly(body.date)) {
+    return err422({ date: "A valid YYYY-MM-DD date is required." });
+  }
+  if (!Array.isArray(body?.records) || body.records.length === 0) {
+    return err422({ records: "At least one attendance record is required." });
+  }
+  const enrolledIds = db.enrollments
+    .filter((entry) => entry.course_id === session.course_id)
+    .map((entry) => entry.student_id);
+  const seen = new Set();
+  for (const record of body.records) {
+    if (!record || !enrolledIds.includes(record.student_id)) return err403();
+    if (!["present", "absent", "excused"].includes(record.status)) {
+      return err422({ records: "Invalid attendance status." });
+    }
+    if (seen.has(record.student_id)) return err422({ records: "A student may appear only once." });
+    seen.add(record.student_id);
+  }
+  if (body.date !== undefined) session.date = body.date;
+
+  db.attendance_records = db.attendance_records.filter((record) => record.session_id !== sessionId);
+  db.points_ledger = db.points_ledger.filter(
+    (entry) => !(entry.source === "attendance" && entry.reference_id === sessionId)
+  );
+  body.records.forEach((record) => {
+    db.attendance_records.push({
+      id: generateId("atr"),
+      session_id: sessionId,
+      student_id: record.student_id,
+      status: record.status,
+    });
+    if (record.status === "present") {
+      db.points_ledger.push({
+        id: generateId("pts"),
+        student_id: record.student_id,
+        month: getCurrentMonth(),
+        source: "attendance",
+        points: db.settings?.points_attendance_present ?? POINTS_ATTENDANCE_PRESENT,
+        reference_id: sessionId,
+        description: `Attendance: ${session.course_id} – ${session.date}`,
+        created_at: getNow().toISOString(),
+      });
+    }
+  });
+  mockDb.save(db);
+  return ok({ session_id: sessionId, updated: body.records.length });
+}
+
+/** DELETE /doctor/attendance/:id removes a session and its derived records. */
+export function handleDoctorDeleteAttendance(db, user, sessionId) {
+  const session = db.attendance_sessions.find((item) => item.id === sessionId);
+  if (!session) return err404("Attendance session");
+  if (!doctorOwnsCourse(db, user.id, session.course_id)) return err403();
+  db.attendance_sessions = db.attendance_sessions.filter((item) => item.id !== sessionId);
+  db.attendance_records = db.attendance_records.filter((record) => record.session_id !== sessionId);
+  db.points_ledger = db.points_ledger.filter(
+    (entry) => !(entry.source === "attendance" && entry.reference_id === sessionId)
+  );
+  mockDb.save(db);
+  return ok({ deleted: true, session_id: sessionId });
+}
+
 /** GET /doctor/students */
 export function handleDoctorStudents(db, user, searchParams) {
   const myCourseIds = doctorCourseIds(db, user.id);
@@ -153,6 +233,11 @@ export function handleDoctorStudents(db, user, searchParams) {
         })
         .map((s) => s.doctor_final_grade);
       const avgGrade = grades.length ? Math.round(grades.reduce((a, b) => a + b) / grades.length) : null;
+      const courseAssignments = db.assignments.filter((a) => a.course_id === cid);
+      const maxGrades = courseAssignments
+        .map((assignment) => assignment.max_grade)
+        .filter((value) => Number.isFinite(Number(value)));
+      const maxGrade = maxGrades.length ? Math.max(...maxGrades.map(Number)) : null;
 
       const bonus = db.points_ledger
         .filter((p) => p.student_id === sid && p.source === "bonus")
@@ -168,9 +253,12 @@ export function handleDoctorStudents(db, user, searchParams) {
         course_code:          course?.code ?? "",
         course_id:            cid,
         attendance_rate:      rate,
+        present_count:        attended,
+        total_sessions:       total,
         absences_count:       absences,
         at_penalty_risk:      absences >= (db.settings?.absence_warning_threshold ?? ABSENCE_WARNING_THRESHOLD),
         current_grade:        avgGrade,
+        max_grade:            maxGrade,
         bonus_points_granted: bonus,
         current_month_points: currentMonthPoints,
       });
@@ -213,18 +301,22 @@ export function handleDoctorGrantBonus(db, user, studentId, body) {
 }
 
 /** GET /doctor/messages */
-export function handleDoctorMessages(db, user) {
-  const myCourseIds = doctorCourseIds(db, user.id);
+export function handleDoctorMessages(db, user, query) {
+  const courseId = query?.get("course_id");
+  if (courseId && !doctorCourseIds(db, user.id).includes(courseId)) return err403();
   // Doctor sees messages they sent
   const msgs = db.messages
-    .filter((m) => m.sender_id === user.id)
+    .filter((m) => m.sender_id === user.id && (!courseId || m.course_id === courseId))
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   return ok(msgs);
 }
 
 /** GET /doctor/inbox returns only messages addressed to this doctor, newest first. */
-export function handleDoctorInbox(db, user) {
-  return ok(db.messages.filter((message) => message.recipient_id === user.id).sort((a, b) => new Date(b.created_at) - new Date(a.created_at)));
+export function handleDoctorInbox(db, user, query) {
+  const courseId = query?.get("course_id");
+  return ok(db.messages
+    .filter((message) => message.recipient_id === user.id && (!courseId || message.course_id === courseId))
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at)));
 }
 
 /** GET /doctor/inbox/unread-count returns the doctor's unread delivery total. */
@@ -329,6 +421,23 @@ export function handleDoctorRatings(db, user) {
   const lectureAvg = lectureRatings.length > 0
     ? Math.round((lectureRatings.reduce((s, r) => s + r.score, 0) / lectureRatings.length) * 100) / 100
     : null;
+  const lectureRatingsByLecture = db.lectures
+    .filter((lecture) => myCourseIds.includes(lecture.course_id))
+    .sort((a, b) => a.number - b.number)
+    .map((lecture) => {
+      const lectureRows = lectureRatings.filter((rating) => rating.target_id === lecture.id);
+      const lectureAverage = lectureRows.length
+        ? Math.round((lectureRows.reduce((sum, rating) => sum + rating.score, 0) / lectureRows.length) * 100) / 100
+        : null;
+      return {
+        lecture_id: lecture.id,
+        lecture_number: lecture.number,
+        lecture_title: lecture.title,
+        course_code: db.courses.find((course) => course.id === lecture.course_id)?.code ?? "",
+        lecture_average: lectureAverage,
+        lecture_count: lectureRows.length,
+      };
+    });
 
   return ok({
     overall_score:       overall,
@@ -337,6 +446,7 @@ export function handleDoctorRatings(db, user) {
       { metric: "Overall Doctor Rating",  score: doctorAvg  },
       { metric: "Lecture Quality",         score: lectureAvg },
     ],
+    lecture_ratings: lectureRatingsByLecture,
     // Comments returned WITHOUT student_id (anonymity enforced here)
     anonymous_comments: allRatings
       .filter((r) => r.comment)
@@ -347,6 +457,9 @@ export function handleDoctorRatings(db, user) {
           : null;
         return {
           course_code:  course?.code ?? "",
+          lecture_id: r.target_type === "lecture"
+            ? r.target_id
+            : (r.lecture_id ?? null),
           target_type:  r.target_type,
           target_title: lec?.title ?? (r.target_type === "doctor" ? "Doctor Rating" : ""),
           date:         r.created_at.slice(0, 10),

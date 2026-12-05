@@ -102,8 +102,8 @@ function exportCurrentTab() {
     const rows = filterByDept(reportData.submissions_and_grades, dept);
     downloadCsv(
       buildCsv(
-        [S.department, S.course, S.submissionRate, S.avgGrade],
-        rows.map((r) => [r.department_name, r.course_code, r.submission_rate ?? "", r.average_grade ?? ""])
+        [S.department, S.course, S.submissionRate, S.avgGrade, S.maxGrade],
+        rows.map((r) => [r.department_name, r.course_code, r.submission_rate ?? "", r.average_grade ?? "", r.max_grade ?? ""])
       ),
       "submissions_grades_report"
     );
@@ -189,7 +189,9 @@ function renderSubmissionsTab(data, deptId) {
       { key: "department_name", label: S.department },
       { key: "course_code",     label: S.course },
       { key: "submission_rate", label: S.submissionRate, render: (r) => barCell(r.submission_rate) },
-      { key: "average_grade",   label: S.avgGrade,       render: (r) => numCell(r.average_grade)   },
+      { key: "average_grade",   label: S.avgGrade,       render: (r) => r.average_grade == null
+        ? "—"
+        : numCell(r.average_grade, r.max_grade == null ? "" : ` / ${r.max_grade}`) },
     ],
     rows,
     label: S.tabSubmissions,
@@ -216,6 +218,10 @@ function renderRatingsTab(data, deptId) {
     label: S.tabRatings,
     emptyMessage: S.noData,
   }));
+  const ratingNote = document.createElement("p");
+  ratingNote.className = "form-note";
+  ratingNote.textContent = S.ratingCountNote;
+  wrap.append(ratingNote);
 
   // Anonymous comments per course
   rows.forEach((row) => {

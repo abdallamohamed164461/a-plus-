@@ -136,6 +136,27 @@
   --duration-base: 200ms;
   --duration-slow: 400ms;
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --duration-splash-enter: 800ms;
+  --duration-splash-exit: 450ms;
+  --duration-splash-halo: 6s;
+  --duration-splash-logo-loop: 4.8s;
+  --duration-splash-glint: 3s;
+  --duration-splash-blob: 8s;
+  --duration-splash-ripple: 5s;
+  --duration-splash-status: 280ms;
+  --duration-splash-still-working: 3000ms;
+  --duration-splash-timeout: 8000ms;
+  --duration-splash-minimum: 1200ms;
+  --delay-splash-heading-word: 80ms;
+  --delay-splash-logo-enter: 80ms;
+  --delay-splash-logo-loop: 900ms;
+  --delay-splash-logo-glint: 1800ms;
+  --delay-splash-brand-shimmer: 1600ms;
+  --delay-splash-tagline-base: 420ms;
+  --duration-splash-dot-float: 5s;
+  --duration-splash-snowflake: 6s;
+  --duration-splash-progress-highlight: 2.4s;
+  --duration-splash-brand-shimmer: 3.6s;
 
   --transition: var(--duration-fast) var(--ease-out);
 

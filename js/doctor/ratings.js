@@ -79,6 +79,10 @@ function renderRatings() {
     breakdown.append(row);
   });
 
+  const lectureHeading = document.createElement("h3");
+  lectureHeading.textContent = "Lecture ratings";
+  const lectureRatings = ratings.lecture_ratings || [];
+
   const filter = createFormField({
     label: STRINGS.ratings.course,
     name: "course",
@@ -93,14 +97,56 @@ function renderRatings() {
     selectedCourse = select.value;
     renderRatings();
   });
-  const commentsHeading = document.createElement("h3");
-  commentsHeading.textContent = STRINGS.ratings.comments;
-  const comments = document.createElement("div");
-  comments.className = "card-list";
-  const visible = ratings.anonymous_comments.filter((comment) => !selectedCourse || comment.course_code === selectedCourse);
-  if (!visible.length) comments.append(createEmptyState(STRINGS.ratings.noComments));
-  visible.forEach((comment) => comments.append(createComment(comment)));
-  page.append(heading, summary, breakdown, filter, commentsHeading, comments);
+  const visibleLectureRatings = lectureRatings.filter((entry) =>
+    !selectedCourse || entry.course_code === selectedCourse
+  );
+  const lectureList = document.createElement("div");
+  lectureList.className = "card-list";
+  if (!visibleLectureRatings.length) {
+    lectureList.append(createEmptyState("No lecture ratings."));
+  } else {
+    visibleLectureRatings.forEach((entry) => {
+      const details = document.createElement("details");
+      details.className = "card rating-comment";
+      const summaryRow = document.createElement("summary");
+      summaryRow.className = "assignment-card__header";
+      const title = document.createElement("h4");
+      title.textContent = `${entry.course_code} — Lecture ${entry.lecture_number}${entry.lecture_title ? ` — ${entry.lecture_title}` : ""}`;
+      const averages = document.createElement("span");
+      averages.className = "tabular-nums";
+      averages.textContent = `Lecture ${entry.lecture_average ?? "-"} / 5 (${entry.lecture_count})`;
+      summaryRow.append(title, averages);
+      details.append(summaryRow);
+
+      const feedback = document.createElement("div");
+      feedback.className = "card-list";
+      const comments = ratings.anonymous_comments.filter((comment) =>
+        comment.target_type === "lecture" &&
+        comment.lecture_id === entry.lecture_id
+      );
+      if (!comments.length) {
+        feedback.append(createEmptyState("No anonymous feedback for this lecture."));
+      } else {
+        comments.forEach((comment) => feedback.append(createComment(comment)));
+      }
+      details.append(feedback);
+      lectureList.append(details);
+    });
+  }
+  const doctorFeedbackHeading = document.createElement("h3");
+  doctorFeedbackHeading.textContent = "Doctor Feedbacks";
+  const doctorFeedbackList = document.createElement("div");
+  doctorFeedbackList.className = "card-list";
+  const doctorFeedback = ratings.anonymous_comments.filter((comment) =>
+    comment.target_type === "doctor" &&
+    (!selectedCourse || comment.course_code === selectedCourse)
+  );
+  if (!doctorFeedback.length) {
+    doctorFeedbackList.append(createEmptyState("No doctor feedback yet."));
+  } else {
+    doctorFeedback.forEach((comment) => doctorFeedbackList.append(createComment(comment)));
+  }
+  page.append(heading, summary, breakdown, lectureHeading, filter, lectureList, doctorFeedbackHeading, doctorFeedbackList);
   root.append(page);
 }
 
@@ -109,7 +155,8 @@ function createComment(comment) {
   const card = document.createElement("article");
   card.className = "card rating-comment";
   const heading = document.createElement("h4");
-  heading.textContent = `${comment.course_code} · ${comment.target_title}`;
+  const feedbackType = comment.target_type === "lecture" ? "Lecture feedback" : "Doctor feedback";
+  heading.textContent = `${comment.course_code} · ${feedbackType}`;
   const score = document.createElement("p");
   score.textContent = `${STRINGS.ratings.score}: ${comment.score} / 5`;
   const date = document.createElement("time");

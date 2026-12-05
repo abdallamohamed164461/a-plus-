@@ -20,7 +20,7 @@ let resultsContainer = null;
 async function start() {
   initAdminPage("doctors");
   if (!root || !document.querySelector(".app-shell")) return;
-  setPageTitle("Faculty Doctors");
+  setPageTitle("Doctors");
   root.append(createSkeleton({ lines: 7 }));
   await load();
 }
@@ -44,7 +44,7 @@ function render() {
   const head = document.createElement("div");
   head.className = "course-work-row";
   const title = document.createElement("h2");
-  title.textContent = "Faculty Doctors";
+  title.textContent = "Doctors";
   head.append(title, button("Add doctor", "btn btn-primary", () => openForm()));
   page.append(head, createFilters());
   resultsContainer = document.createElement("div");

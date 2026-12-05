@@ -1,0 +1,31 @@
+/* ==========================================================================
+   dev/splash-preview.css - Developer-only layout for splash state controls.
+   Depends on css/tokens.css and css/splash.css.
+   ========================================================================== */
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  font-family: var(--font-body);
+}
+
+.preview-controls {
+  position: fixed;
+  z-index: 1100;
+  left: var(--space-16);
+  bottom: var(--space-16);
+  display: flex;
+  gap: var(--space-8);
+}
+
+.preview-controls button {
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--primary);
+  font: 600 var(--font-size-14) / 1 var(--font-body);
+  padding: 0 var(--space-16);
+  cursor: pointer;
+}
