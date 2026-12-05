@@ -400,6 +400,21 @@ Verify that every local HTML, CSS, and JavaScript asset reference resolves:
 node dev/check-assets.mjs
 ```
 
+### Run the real-backend parity server
+
+Use only the disposable test database for backend parity work. From `backend/`, provide `TEST_DATABASE_URL` in the calling shell, then start the server without printing or reading secret values:
+
+```bash
+export TEST_DATABASE_URL='mysql+pymysql://…/aplus_test?charset=utf8mb4'
+./scripts/run_parity_server.sh
+```
+
+In another terminal, verify that FastAPI's served routes match `docs/api-contract.md` in both directions:
+
+```bash
+python3 backend/scripts/check_contract.py
+```
+
 ## Full demo script (6 to 8 minutes walkthrough across all four roles)
 
 This comprehensive demo script demonstrates the full four-role workflow across multiple tabs (keep **Remember me** unchecked in all tabs so each tab maintains its own role session in `sessionStorage`).

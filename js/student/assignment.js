@@ -133,6 +133,16 @@ function createFeedbackCard(assignment) {
   submittedDate.textContent = `${STRINGS.assignments.submittedAt}: ${date.absolute}`;
   const status = createStatusDot(assignment.is_late ? STRINGS.assignments.late : STRINGS.assignments.statusLabels.onTime, assignment.is_late ? "danger" : "success");
   card.append(heading, submittedDate, status);
+  const submittedContent = assignment.submission?.content ?? assignment.content;
+  if (submittedContent) {
+    const answerTitle = document.createElement("h4");
+    answerTitle.textContent = "Your Submission";
+    const answerBody = document.createElement("pre");
+    answerBody.className = "muted";
+    answerBody.style.whiteSpace = "pre-wrap";
+    answerBody.textContent = submittedContent;
+    card.append(answerTitle, answerBody);
+  }
   if (assignment.ai_feedback) {
     const feedbackTitle = document.createElement("h4");
     feedbackTitle.textContent = STRINGS.assignments.aiFeedback;

@@ -56,6 +56,7 @@ function renderInbox() {
     { value: "system", label: STRINGS.inbox.system },
   ], activeFilter, (filter) => {
     activeFilter = filter;
+    selectedMessageId = null;
     renderInbox();
   }, STRINGS.inbox.title);
   const panes = document.createElement("div");

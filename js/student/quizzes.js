@@ -184,10 +184,52 @@ function createResult(quiz) {
     const answersHeading = document.createElement("h4");
     answersHeading.textContent = STRINGS.quizzes.correctAnswers;
     card.append(answersHeading);
-    quiz.questions.forEach((question) => {
-      const answer = document.createElement("p");
-      answer.textContent = `${question.text}: ${question.options[question.correct_index]}`;
-      card.append(answer);
+    const studentAnswers = quiz.answers || quiz.attempt?.answers || {};
+    quiz.questions.forEach((question, qIndex) => {
+      const block = document.createElement("div");
+      block.className = "page-stack";
+      const qTitle = document.createElement("strong");
+      qTitle.textContent = `${qIndex + 1}. ${question.text}`;
+      block.append(qTitle);
+
+      const chosenIdx = studentAnswers[question.id];
+      const list = document.createElement("ul");
+      list.style.listStyle = "none";
+      list.style.padding = "0";
+      list.style.margin = "0";
+      list.style.display = "grid";
+      list.style.gap = "6px";
+
+      (question.options || []).forEach((optText, optIdx) => {
+        const li = document.createElement("li");
+        li.style.padding = "6px 10px";
+        li.style.borderRadius = "8px";
+        const isCorrect = optIdx === question.correct_index;
+        const isChosen = optIdx === chosenIdx;
+        let label = optText;
+        if (isCorrect && isChosen) {
+          label += " ✓ (Your answer)";
+          li.style.color = "var(--success, #15803d)";
+          li.style.fontWeight = "600";
+          li.style.border = "1px solid var(--success, #15803d)";
+        } else if (isCorrect) {
+          label += " ✓";
+          li.style.color = "var(--success, #15803d)";
+          li.style.fontWeight = "600";
+          li.style.border = "1px solid var(--success, #15803d)";
+        } else if (isChosen) {
+          label += " ✗ (Your answer)";
+          li.style.color = "var(--danger, #b91c1c)";
+          li.style.border = "1px solid var(--danger, #b91c1c)";
+        } else {
+          li.style.border = "1px solid var(--border, #e2e8f0)";
+        }
+        li.textContent = label;
+        list.append(li);
+      });
+
+      block.append(list);
+      card.append(block);
     });
   }
   return card;

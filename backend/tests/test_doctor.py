@@ -19,7 +19,7 @@ def test_doctor_dashboard_courses_and_cross_doctor_isolation() -> None:
     assert dash.status_code == 200
     assert dash.json()["courses_count"] >= 1
 
-    courses = client.get("/doctor/courses", headers=h_doc1).json()["items"]
+    courses = client.get("/doctor/courses", headers=h_doc1).json()
     assert len(courses) >= 1
     owned_course_id = courses[0]["id"]
 
@@ -43,7 +43,7 @@ def test_doctor_dashboard_courses_and_cross_doctor_isolation() -> None:
 
 def test_doctor_grading_validation_and_ai_score_visibility() -> None:
     h_doc1 = _doctor_headers("usr-6")
-    assignments = client.get("/doctor/assignments", headers=h_doc1).json()["items"]
+    assignments = client.get("/doctor/assignments", headers=h_doc1).json()
     with_subs = next(a for a in assignments if a["submissions"])
     sub = with_subs["submissions"][0]
     assert "ai_score_out_of_10" in sub

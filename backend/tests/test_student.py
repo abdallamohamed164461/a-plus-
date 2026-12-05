@@ -19,7 +19,7 @@ def test_student_dashboard_courses_and_profile() -> None:
 
     courses = client.get("/student/courses", headers=headers)
     assert courses.status_code == 200
-    items = courses.json()["items"]
+    items = courses.json()
     assert len(items) >= 1
 
     detail = client.get(f"/student/courses/{items[0]['id']}", headers=headers)
@@ -33,7 +33,7 @@ def test_student_dashboard_courses_and_profile() -> None:
 
 def test_student_assignment_submit_once_and_no_ai_score_leak() -> None:
     headers = _student_headers("usr-1")
-    assignments = client.get("/student/assignments", headers=headers).json()["items"]
+    assignments = client.get("/student/assignments", headers=headers).json()
     unsubmitted = next(a for a in assignments if not a["submitted"])
 
     res1 = client.post(
@@ -60,7 +60,7 @@ def test_student_assignment_submit_once_and_no_ai_score_leak() -> None:
 
 def test_student_quiz_attempt_once() -> None:
     headers = _student_headers("usr-1")
-    quizzes = client.get("/student/quizzes", headers=headers).json()["items"]
+    quizzes = client.get("/student/quizzes", headers=headers).json()
     unattempted = next(q for q in quizzes if not q["attempted"])
 
     res1 = client.post(

@@ -133,7 +133,7 @@ function renderDashboard(data) {
 
   const grid = document.createElement("div");
   grid.className = "dashboard-grid";
-  grid.append(dueCard, attendanceCard, leaderboardCard, messagesCard, todosCard);
+  grid.append(dueCard, leaderboardCard, messagesCard);
   page.append(hero, metrics, grid);
   root.append(page);
   initCountUp(root);

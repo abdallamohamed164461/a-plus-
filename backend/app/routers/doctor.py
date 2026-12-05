@@ -36,6 +36,8 @@ class CreateAssignmentRequest(BaseModel):
     course_id: str
     title: str = Field(..., min_length=1, max_length=200)
     description: str = Field(..., min_length=1)
+    reference_solution: str | None = None
+    grading_criteria: list[dict[str, Any]] | None = None
     due_date: datetime
     max_grade: int = Field(default=20, ge=1, le=1000)
 
@@ -43,6 +45,8 @@ class CreateAssignmentRequest(BaseModel):
 class UpdateAssignmentRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
+    reference_solution: str | None = None
+    grading_criteria: list[dict[str, Any]] | None = None
     due_date: datetime | None = None
     max_grade: int | None = Field(default=None, ge=1, le=1000)
 
@@ -65,6 +69,7 @@ class UpdateLectureRequest(BaseModel):
 class GradeSubmissionRequest(BaseModel):
     doctor_final_grade: int
     doctor_feedback: str | None = None
+    release_grade: bool = False
 
 
 class CreateQuizRequest(BaseModel):
@@ -195,6 +200,12 @@ def get_dashboard_summary(
         or 0
     )
     return {
+        "active_courses_count": len(courses),
+        "pending_submissions_to_grade": int(pending_grading),
+        "students_at_absence_risk": 0,
+        "upcoming_deadlines": 0,
+        "average_student_rating": 0.0,
+        "total_enrolled_students": int(total_students),
         "courses_count": len(courses),
         "students_count": int(total_students),
         "pending_grading": int(pending_grading),
@@ -206,7 +217,7 @@ def get_dashboard_summary(
 def get_courses(
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     courses = db.scalars(select(Course).where(Course.doctor_id == user.id)).all()
     items = []
     for c in courses:
@@ -226,7 +237,7 @@ def get_courses(
                 "enrolled_count": int(enrolled_count),
             }
         )
-    return {"items": items}
+    return items
 
 
 @router.get("/courses/{course_id}")
@@ -291,11 +302,11 @@ def get_pending_count(
 def get_assignments(
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     courses = db.scalars(select(Course).where(Course.doctor_id == user.id)).all()
     course_map = {c.id: c for c in courses}
     if not course_map:
-        return {"items": []}
+        return []
 
     assignments = db.scalars(
         select(Assignment)
@@ -313,6 +324,8 @@ def get_assignments(
                 "course_code": c.code if c else "",
                 "title": a.title,
                 "description": a.description,
+                "reference_solution": a.reference_solution,
+                "grading_criteria": a.grading_criteria,
                 "due_date": _iso(a.due_date),
                 "max_grade": a.max_grade,
                 "submissions_count": len(subs),
@@ -327,15 +340,18 @@ def get_assignments(
                         "ai_score_out_of_10": float(s.ai_score_out_of_10) if s.ai_score_out_of_10 is not None else None,
                         "ai_feedback": s.ai_feedback,
                         "ai_confidence": float(s.ai_confidence) if s.ai_confidence is not None else None,
+                        "ai_criteria": s.ai_criteria,
+                        "ai_rationale": s.ai_rationale,
                         "doctor_final_grade": s.doctor_final_grade,
                         "doctor_feedback": s.doctor_feedback,
+                        "grade_released": s.grade_released,
                         "graded_at": _iso(s.graded_at),
                     }
                     for s in subs
                 ],
             }
         )
-    return {"items": items}
+    return items
 
 
 @router.post("/assignments", status_code=201)
@@ -350,6 +366,8 @@ def create_assignment(
         course_id=payload.course_id,
         title=payload.title.strip(),
         description=payload.description.strip(),
+        reference_solution=payload.reference_solution,
+        grading_criteria=payload.grading_criteria,
         due_date=_to_naive(payload.due_date),
         max_grade=payload.max_grade,
         created_at=_utc_naive(),
@@ -381,6 +399,10 @@ def update_assignment(
         assignment.title = payload.title.strip()
     if payload.description is not None:
         assignment.description = payload.description.strip()
+    if payload.reference_solution is not None:
+        assignment.reference_solution = payload.reference_solution
+    if payload.grading_criteria is not None:
+        assignment.grading_criteria = payload.grading_criteria
     if payload.due_date is not None:
         assignment.due_date = _to_naive(payload.due_date)
     if payload.max_grade is not None:
@@ -457,39 +479,59 @@ def grade_submission(
 
     sub.doctor_final_grade = payload.doctor_final_grade
     sub.doctor_feedback = payload.doctor_feedback
+    sub.grade_released = payload.release_grade
     sub.graded_at = _utc_naive()
     db.commit()
     return {
         "id": sub.id,
         "doctor_final_grade": sub.doctor_final_grade,
         "doctor_feedback": sub.doctor_feedback,
+        "grade_released": sub.grade_released,
         "graded_at": _iso(sub.graded_at),
     }
+
+
+@router.post("/submissions/{submission_id}/release")
+def release_submission_grade(
+    submission_id: str,
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+) -> dict:
+    sub = db.get(Submission, submission_id)
+    if sub is None:
+        raise api_error(404, "Submission not found.")
+    assignment = db.get(Assignment, sub.assignment_id)
+    if assignment is None:
+        raise api_error(404, "Assignment not found.")
+    _require_owned_course(db, user.id, assignment.course_id)
+    if sub.doctor_final_grade is None:
+        raise api_error(422, "Validation failed", {"doctor_final_grade": "Grade must be set before releasing."})
+    sub.grade_released = True
+    db.commit()
+    return {"id": sub.id, "grade_released": True}
 
 
 @router.get("/quizzes")
 def get_quizzes(
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     course_ids = list(db.scalars(select(Course.id).where(Course.doctor_id == user.id)).all())
     if not course_ids:
-        return {"items": []}
+        return []
     quizzes = db.scalars(select(Quiz).where(Quiz.course_id.in_(course_ids))).all()
-    return {
-        "items": [
-            {
-                "id": q.id,
-                "course_id": q.course_id,
-                "title": q.title,
-                "duration_minutes": q.duration_minutes,
-                "available_from": _iso(q.available_from),
-                "available_to": _iso(q.available_to),
-                "questions_count": len(q.questions_json or []),
-            }
-            for q in quizzes
-        ]
-    }
+    return [
+        {
+            "id": q.id,
+            "course_id": q.course_id,
+            "title": q.title,
+            "duration_minutes": q.duration_minutes,
+            "available_from": _iso(q.available_from),
+            "available_to": _iso(q.available_to),
+            "questions_count": len(q.questions_json or []),
+        }
+        for q in quizzes
+    ]
 
 
 @router.post("/quizzes", status_code=201)
@@ -570,27 +612,25 @@ def get_quiz_results(
 def get_attendance(
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     course_ids = list(db.scalars(select(Course.id).where(Course.doctor_id == user.id)).all())
     if not course_ids:
-        return {"sessions": []}
+        return []
     sessions = db.scalars(
         select(AttendanceSession)
         .where(AttendanceSession.course_id.in_(course_ids))
         .order_by(AttendanceSession.date.desc())
     ).all()
-    return {
-        "sessions": [
-            {
-                "id": s.id,
-                "course_id": s.course_id,
-                "lecture_id": s.lecture_id,
-                "date": _iso(s.date),
-                "method": s.method,
-            }
-            for s in sessions
-        ]
-    }
+    return [
+        {
+            "id": s.id,
+            "course_id": s.course_id,
+            "lecture_id": s.lecture_id,
+            "date": _iso(s.date),
+            "method": s.method,
+        }
+        for s in sessions
+    ]
 
 
 @router.post("/attendance", status_code=201)
@@ -696,7 +736,7 @@ def get_students(
     course_id: str | None = Query(default=None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     owned_ids = list(db.scalars(select(Course.id).where(Course.doctor_id == user.id)).all())
     if course_id is not None:
         if course_id not in owned_ids:
@@ -706,7 +746,7 @@ def get_students(
         target_courses = owned_ids
 
     if not target_courses:
-        return {"items": []}
+        return []
 
     student_ids = list(
         db.scalars(
@@ -716,19 +756,17 @@ def get_students(
         ).all()
     )
     if not student_ids:
-        return {"items": []}
+        return []
     students = db.scalars(select(User).where(User.id.in_(student_ids))).all()
-    return {
-        "items": [
-            {
-                "id": s.id,
-                "full_name": s.full_name,
-                "email": s.email,
-                "university_id": s.university_id,
-            }
-            for s in students
-        ]
-    }
+    return [
+        {
+            "id": s.id,
+            "full_name": s.full_name,
+            "email": s.email,
+            "university_id": s.university_id,
+        }
+        for s in students
+    ]
 
 
 @router.post("/students/{student_id}/bonus", status_code=201)
@@ -772,24 +810,22 @@ def grant_bonus(
 def get_sent_messages(
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     msgs = db.scalars(
         select(Message).where(Message.sender_id == user.id).order_by(Message.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": m.id,
-                "recipient_id": m.recipient_id,
-                "course_id": m.course_id,
-                "type": m.type,
-                "subject": m.subject,
-                "body": m.body,
-                "created_at": _iso(m.created_at),
-            }
-            for m in msgs
-        ]
-    }
+    return [
+        {
+            "id": m.id,
+            "recipient_id": m.recipient_id,
+            "course_id": m.course_id,
+            "type": m.type,
+            "subject": m.subject,
+            "body": m.body,
+            "created_at": _iso(m.created_at),
+        }
+        for m in msgs
+    ]
 
 
 @router.post("/messages", status_code=201)
@@ -835,25 +871,23 @@ def send_message(
 def get_inbox(
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     msgs = db.scalars(
         select(Message).where(Message.recipient_id == user.id).order_by(Message.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": m.id,
-                "sender_name": m.sender_name,
-                "sender_type": m.sender_type,
-                "type": m.type,
-                "subject": m.subject,
-                "body": m.body,
-                "is_read": m.is_read,
-                "created_at": _iso(m.created_at),
-            }
-            for m in msgs
-        ]
-    }
+    return [
+        {
+            "id": m.id,
+            "sender_name": m.sender_name,
+            "sender_type": m.sender_type,
+            "type": m.type,
+            "subject": m.subject,
+            "body": m.body,
+            "is_read": m.is_read,
+            "created_at": _iso(m.created_at),
+        }
+        for m in msgs
+    ]
 
 
 @router.get("/inbox/unread-count")

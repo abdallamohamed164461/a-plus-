@@ -140,7 +140,15 @@ def get_dashboard_summary(
         db.scalar(select(func.count(Course.id)).where(Course.department_id == user.department_id))
         or 0
     )
+    dept = db.get(Department, user.department_id) if user.department_id else None
     return {
+        "dept_name": dept.name if dept else "",
+        "student_count": int(students_count),
+        "doctor_count": int(doctors_count),
+        "course_count": int(courses_count),
+        "avg_attendance_rate": 100,
+        "at_risk_students": [],
+        "top_students": [],
         "students_count": int(students_count),
         "doctors_count": int(doctors_count),
         "courses_count": int(courses_count),
@@ -149,27 +157,44 @@ def get_dashboard_summary(
 
 @router.get("/students")
 def get_students(
+    course_id: str | None = Query(default=None),
     academic_level: str | None = Query(default=None),
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     stmt = select(User).where(User.department_id == user.department_id, User.role == "student")
     if academic_level:
         stmt = stmt.where(User.academic_level == academic_level)
+    if course_id:
+        enrolled_ids = list(
+            db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == course_id)).all()
+        )
+        stmt = stmt.where(User.id.in_(enrolled_ids)) if enrolled_ids else stmt.where(User.id == "")
     students = db.scalars(stmt.order_by(User.full_name)).all()
-    return {
-        "items": [
-            {
-                "id": s.id,
-                "full_name": s.full_name,
-                "email": s.email,
-                "university_id": s.university_id,
-                "academic_level": s.academic_level,
-                "disabled": s.disabled,
-            }
-            for s in students
-        ]
+    all_courses = {
+        c.id: c
+        for c in db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
     }
+    enrollments = db.scalars(
+        select(Enrollment).where(Enrollment.student_id.in_([s.id for s in students]))
+    ).all() if students else []
+    by_student: dict[str, list[dict]] = {}
+    for e in enrollments:
+        c = all_courses.get(e.course_id)
+        if c:
+            by_student.setdefault(e.student_id, []).append({"id": c.id, "code": c.code, "title": c.title})
+    return [
+        {
+            "id": s.id,
+            "full_name": s.full_name,
+            "email": s.email,
+            "university_id": s.university_id,
+            "academic_level": s.academic_level,
+            "disabled": s.disabled,
+            "enrolled_courses": by_student.get(s.id, []),
+        }
+        for s in students
+    ]
 
 
 @router.post("/students", status_code=201)
@@ -249,22 +274,25 @@ def reactivate_student(
 def get_doctors(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     doctors = db.scalars(
         select(User).where(User.department_id == user.department_id, User.role == "doctor")
     ).all()
-    return {
-        "items": [
-            {
-                "id": d.id,
-                "full_name": d.full_name,
-                "email": d.email,
-                "university_id": d.university_id,
-                "disabled": d.disabled,
-            }
-            for d in doctors
-        ]
-    }
+    courses = db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
+    by_doctor: dict[str, list[dict]] = {}
+    for c in courses:
+        by_doctor.setdefault(c.doctor_id, []).append({"id": c.id, "code": c.code, "title": c.title})
+    return [
+        {
+            "id": d.id,
+            "full_name": d.full_name,
+            "email": d.email,
+            "university_id": d.university_id,
+            "disabled": d.disabled,
+            "courses": by_doctor.get(d.id, []),
+        }
+        for d in doctors
+    ]
 
 
 @router.post("/doctors", status_code=201)
@@ -341,23 +369,21 @@ def reactivate_doctor(
 def get_courses(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     courses = db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
-    return {
-        "items": [
-            {
-                "id": c.id,
-                "code": c.code,
-                "title": c.title,
-                "doctor_id": c.doctor_id,
-                "credit_hours": c.credit_hours,
-                "schedule": c.schedule,
-                "room": c.room,
-                "total_lectures": c.total_lectures,
-            }
-            for c in courses
-        ]
-    }
+    return [
+        {
+            "id": c.id,
+            "code": c.code,
+            "title": c.title,
+            "doctor_id": c.doctor_id,
+            "credit_hours": c.credit_hours,
+            "schedule": c.schedule,
+            "room": c.room,
+            "total_lectures": c.total_lectures,
+        }
+        for c in courses
+    ]
 
 
 @router.post("/courses", status_code=201)
@@ -472,10 +498,13 @@ def unenroll_student(
 def get_attendance(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     courses = db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
     items = []
     for c in courses:
+        sessions = db.scalars(
+            select(AttendanceSession).where(AttendanceSession.course_id == c.id)
+        ).all()
         records = db.scalars(
             select(AttendanceRecord)
             .join(AttendanceSession, AttendanceRecord.session_id == AttendanceSession.id)
@@ -483,25 +512,32 @@ def get_attendance(
         ).all()
         total = len(records)
         present = sum(1 for r in records if r.status == "present")
+        rate = round((present / total) * 100) if total else 100
         items.append(
             {
                 "course_id": c.id,
                 "course_code": c.code,
                 "course_title": c.title,
-                "attendance_rate": round((present / total) * 100) if total else 100,
+                "total_sessions": len(sessions),
+                "avg_attendance_rate": rate,
+                "at_risk_count": 0,
             }
         )
-    return {"courses": items}
+    return items
 
 
 @router.get("/points")
 def get_points(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     month_key = _utc_naive().strftime("%Y-%m")
     students = db.scalars(
-        select(User).where(User.department_id == user.department_id, User.role == "student")
+        select(User).where(
+            User.department_id == user.department_id,
+            User.role == "student",
+            User.disabled.is_(False),
+        )
     ).all()
     ranking = []
     for s in students:
@@ -516,30 +552,36 @@ def get_points(
         )
         ranking.append({"student_id": s.id, "full_name": s.full_name, "points": int(pts)})
     ranking.sort(key=lambda x: x["points"], reverse=True)
-    return {"month": month_key, "ranking": ranking}
+    return [
+        {
+            "rank": idx + 1,
+            "student_id": entry["student_id"],
+            "full_name": entry["full_name"],
+            "points": entry["points"],
+        }
+        for idx, entry in enumerate(ranking)
+    ]
 
 
 @router.get("/messages")
 def get_sent_messages(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     broadcasts = db.scalars(
         select(Broadcast).where(Broadcast.sender_id == user.id).order_by(Broadcast.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": b.id,
-                "audience": b.audience,
-                "subject": b.subject,
-                "body": b.body,
-                "recipient_count": b.recipient_count,
-                "created_at": _iso(b.created_at),
-            }
-            for b in broadcasts
-        ]
-    }
+    return [
+        {
+            "id": b.id,
+            "audience": b.audience,
+            "subject": b.subject,
+            "body": b.body,
+            "recipient_count": b.recipient_count,
+            "created_at": _iso(b.created_at),
+        }
+        for b in broadcasts
+    ]
 
 
 @router.post("/messages", status_code=201)
@@ -643,25 +685,23 @@ def get_unread_count(
 def get_inbox(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     msgs = db.scalars(
         select(Message).where(Message.recipient_id == user.id).order_by(Message.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": m.id,
-                "sender_name": m.sender_name,
-                "sender_type": m.sender_type,
-                "type": m.type,
-                "subject": m.subject,
-                "body": m.body,
-                "is_read": m.is_read,
-                "created_at": _iso(m.created_at),
-            }
-            for m in msgs
-        ]
-    }
+    return [
+        {
+            "id": m.id,
+            "sender_name": m.sender_name,
+            "sender_type": m.sender_type,
+            "type": m.type,
+            "subject": m.subject,
+            "body": m.body,
+            "is_read": m.is_read,
+            "created_at": _iso(m.created_at),
+        }
+        for m in msgs
+    ]
 
 
 @router.patch("/inbox/{message_id}/read")

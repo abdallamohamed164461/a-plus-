@@ -64,7 +64,25 @@ uvicorn app.main:app --reload --port 8000
 python -m pytest
 ```
 
-## 6. Seeded Demo Accounts
+## 6. Parity Server and Contract Check
+
+Parity runs must use the disposable test database. The start script reads `TEST_DATABASE_URL` from the calling environment, sets `APP_ENV=test`, and never prints connection values or reads `backend/.env`.
+
+```bash
+cd backend
+export TEST_DATABASE_URL='mysql+pymysql://…/aplus_test?charset=utf8mb4'
+./scripts/run_parity_server.sh
+```
+
+In a second terminal, compare FastAPI's served OpenAPI routes with the documented contract. The command prints one row per route and fails if either source contains a route the other does not.
+
+```bash
+python3 scripts/check_contract.py
+```
+
+The P1 real-backend scenario runner is intentionally pending: it must exercise the same 30 scenarios through the front-end API clients rather than reporting mock-only results as parity evidence.
+
+## 7. Seeded Demo Accounts
 
 | Account | Password | Role |
 |---|---|---|
