@@ -5,7 +5,59 @@
 import { login, saveSession, ApiError } from "./api.js";
 import { BRANDING, ROLE_ROUTES, STORAGE_KEYS } from "./config.js";
 
-/* ---------- DOM references ---------- */
+/* ---------- Falling snow effect onto the username field ---------- */
+(function initSnow() {
+  const canvas = document.getElementById("snow-canvas");
+  const target = document.getElementById("identifier");
+  if (!canvas || !target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  let width = (canvas.width = window.innerWidth);
+  let height = (canvas.height = window.innerHeight);
+  window.addEventListener("resize", () => {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  });
+
+  function spawnFlake(randomY) {
+    const rect = target.getBoundingClientRect();
+    const minX = rect.left;
+    const spanX = Math.max(rect.width, 120);
+    return {
+      x: minX + Math.random() * spanX,
+      y: randomY ? Math.random() * Math.max(rect.top, 40) : -6 - Math.random() * 24,
+      r: 1.4 + Math.random() * 1.8,
+      vy: 0.45 + Math.random() * 0.65,
+      vx: (Math.random() - 0.5) * 0.25,
+      alpha: 0.55 + Math.random() * 0.35,
+    };
+  }
+
+  const flakes = Array.from({ length: 36 }, () => spawnFlake(true));
+
+  function tick() {
+    ctx.clearRect(0, 0, width, height);
+    const rect = target.getBoundingClientRect();
+    for (let i = 0; i < flakes.length; i++) {
+      const f = flakes[i];
+      f.y += f.vy;
+      f.x += f.vx;
+      if (f.y >= rect.top + 2) {
+        flakes[i] = spawnFlake(false);
+        continue;
+      }
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(148, 163, 184, ${f.alpha})`;
+      ctx.shadowColor = "rgba(226, 232, 240, 0.9)";
+      ctx.shadowBlur = 4;
+      ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
 const form        = document.getElementById("login-form");
 const identifier  = document.getElementById("identifier");
 const password    = document.getElementById("password");

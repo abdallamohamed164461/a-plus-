@@ -20,10 +20,10 @@ def test_admin_department_scope_and_duplicate_email_409() -> None:
 
     s1 = client.get("/admin/students", headers=h1)
     assert s1.status_code == 200
-    assert len(s1.json()["items"]) >= 1
+    assert len(s1.json()) >= 1
 
     # Admin of dept-2 cannot deactivate a student in dept-1
-    dept1_student_id = s1.json()["items"][0]["id"]
+    dept1_student_id = s1.json()[0]["id"]
     assert client.post(f"/admin/students/{dept1_student_id}/deactivate", headers=h2).status_code == 403
 
     # Duplicate email returns 409

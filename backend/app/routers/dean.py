@@ -114,7 +114,7 @@ def get_overview_summary(
 def get_departments(
     user: User = Depends(require_role("super_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     departments = db.scalars(select(Department).order_by(Department.name)).all()
     items = []
     for d in departments:
@@ -148,7 +148,7 @@ def get_departments(
                 "courses_count": int(courses),
             }
         )
-    return {"items": items}
+    return items
 
 
 @router.post("/departments", status_code=201)
@@ -353,24 +353,22 @@ def update_settings(
 def get_sent_messages(
     user: User = Depends(require_role("super_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     broadcasts = db.scalars(
         select(Broadcast).where(Broadcast.sender_id == user.id).order_by(Broadcast.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": b.id,
-                "audience": b.audience,
-                "department_id": b.department_id,
-                "subject": b.subject,
-                "body": b.body,
-                "recipient_count": b.recipient_count,
-                "created_at": _iso(b.created_at),
-            }
-            for b in broadcasts
-        ]
-    }
+    return [
+        {
+            "id": b.id,
+            "audience": b.audience,
+            "department_id": b.department_id,
+            "subject": b.subject,
+            "body": b.body,
+            "recipient_count": b.recipient_count,
+            "created_at": _iso(b.created_at),
+        }
+        for b in broadcasts
+    ]
 
 
 @router.post("/messages", status_code=201)
@@ -446,25 +444,23 @@ def send_message(
 def get_inbox(
     user: User = Depends(require_role("super_admin")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     msgs = db.scalars(
         select(Message).where(Message.recipient_id == user.id).order_by(Message.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": m.id,
-                "sender_name": m.sender_name,
-                "sender_type": m.sender_type,
-                "type": m.type,
-                "subject": m.subject,
-                "body": m.body,
-                "is_read": m.is_read,
-                "created_at": _iso(m.created_at),
-            }
-            for m in msgs
-        ]
-    }
+    return [
+        {
+            "id": m.id,
+            "sender_name": m.sender_name,
+            "sender_type": m.sender_type,
+            "type": m.type,
+            "subject": m.subject,
+            "body": m.body,
+            "is_read": m.is_read,
+            "created_at": _iso(m.created_at),
+        }
+        for m in msgs
+    ]
 
 
 @router.get("/inbox/unread-count")

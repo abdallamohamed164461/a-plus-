@@ -7,7 +7,9 @@ import { createTodo, deleteTodo, getCourses, getTodos, updateTodo } from "../api
 import { initStudentPage } from "../core/layout.js";
 import { STRINGS } from "../config/strings.js";
 import { confirmDialog } from "../components/dialog.js";
+import { createDataTable } from "../components/data-table.js";
 import { createEmptyState } from "../components/empty-state.js";
+import { createStatusDot } from "../components/status-dot.js";
 import { createErrorState } from "../components/error-state.js";
 import { createFormField, showFieldErrors } from "../components/form-field.js";
 import { createSkeleton } from "../components/skeleton.js";
@@ -58,10 +60,131 @@ function renderTodos() {
   const visible = todos.filter((todo) =>
     activeFilter === "all" || (activeFilter === "done" ? todo.completed : !todo.completed)
   );
-  if (!visible.length) list.append(createEmptyState(STRINGS.todo.noTasks));
-  visible.forEach((todo) => list.append(createTodoRow(todo)));
+  if (!visible.length) {
+    list.append(createEmptyState(STRINGS.todo.noTasks));
+  } else {
+    const collegeTodos = visible.filter((t) => Boolean(t.course_code));
+    const personalTodos = visible.filter((t) => !t.course_code);
+    if (collegeTodos.length) {
+      const section = document.createElement("section");
+      section.className = "card page-stack";
+      const header = document.createElement("div");
+      header.style.display = "flex";
+      header.style.justifyContent = "space-between";
+      header.style.alignItems = "center";
+      const h = document.createElement("h3");
+      h.textContent = "College Tasks";
+      const count = document.createElement("span");
+      count.className = "muted tabular-nums";
+      count.textContent = `${collegeTodos.length} tasks`;
+      header.append(h, count);
+      section.append(header, createTodoTable(collegeTodos, "College Tasks"));
+      list.append(section);
+    }
+    if (personalTodos.length) {
+      const section = document.createElement("section");
+      section.className = "card page-stack";
+      const header = document.createElement("div");
+      header.style.display = "flex";
+      header.style.justifyContent = "space-between";
+      header.style.alignItems = "center";
+      const h = document.createElement("h3");
+      h.textContent = "Personal Tasks";
+      const count = document.createElement("span");
+      count.className = "muted tabular-nums";
+      count.textContent = `${personalTodos.length} tasks`;
+      header.append(h, count);
+      section.append(header, createTodoTable(personalTodos, "Personal Tasks"));
+      list.append(section);
+    }
+  }
   page.append(heading, form, tabs, list);
   root.append(page);
+}
+
+/** Renders a professional data table for a group of to-do items. */
+function createTodoTable(items, label) {
+  return createDataTable({
+    label,
+    emptyMessage: STRINGS.todo.noTasks,
+    rows: items,
+    columns: [
+      {
+        key: "completed",
+        label: "Done",
+        render: (todo) => {
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = Boolean(todo.completed);
+          cb.style.width = "18px";
+          cb.style.height = "18px";
+          cb.style.accentColor = "var(--primary)";
+          cb.style.cursor = "pointer";
+          cb.setAttribute("aria-label", todo.title);
+          cb.addEventListener("change", async () => {
+            try {
+              const updated = await updateTodo(todo.id, { completed: cb.checked });
+              todos = todos.map((t) => (t.id === todo.id ? updated : t));
+              renderTodos();
+            } catch (error) {
+              cb.checked = !cb.checked;
+              showToast(error.message || STRINGS.shared.actionFailed, { kind: "error" });
+            }
+          });
+          return cb;
+        },
+      },
+      {
+        key: "title",
+        label: "Task",
+        render: (todo) => {
+          const span = document.createElement("span");
+          span.textContent = todo.title;
+          if (todo.completed) span.style.textDecoration = "line-through";
+          return span;
+        },
+      },
+      {
+        key: "course_code",
+        label: "Course",
+        render: (todo) => {
+          const span = document.createElement("strong");
+          span.style.color = todo.course_code ? "var(--primary)" : "var(--muted)";
+          span.textContent = todo.course_code || "Personal";
+          return span;
+        },
+      },
+      { key: "due_date", label: "Due Date", render: (todo) => todo.due_date || "—" },
+      {
+        key: "priority",
+        label: "Priority",
+        render: (todo) => {
+          const tone = todo.priority === "high" ? "danger" : todo.priority === "medium" ? "warning" : "neutral";
+          return createStatusDot(todo.priority, tone);
+        },
+      },
+      {
+        key: "id",
+        label: "Actions",
+        render: (todo) => {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "btn btn--ghost btn--sm";
+          del.textContent = STRINGS.todo.delete || "Delete";
+          del.addEventListener("click", async () => {
+            try {
+              await deleteTodo(todo.id);
+              todos = todos.filter((t) => t.id !== todo.id);
+              renderTodos();
+            } catch (error) {
+              showToast(error.message || STRINGS.shared.actionFailed, { kind: "error" });
+            }
+          });
+          return del;
+        },
+      },
+    ],
+  });
 }
 
 /** Creates the form for adding a private task. */

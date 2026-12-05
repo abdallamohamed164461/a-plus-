@@ -1,7 +1,9 @@
 """Student domain FastAPI router matching docs/api-contract.md."""
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+import os
 import uuid
+import httpx
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -166,10 +168,31 @@ def get_dashboard_summary(
 
     attendance_rate = round((present_records / total_records) * 100) if total_records else 100
 
+    submitted_ids = set(
+        db.scalars(select(Submission.assignment_id).where(Submission.student_id == user.id)).all()
+    )
+    pending_assignments = 0
+    upcoming_quizzes = 0
+    if course_ids:
+        all_asgs = db.scalars(select(Assignment.id).where(Assignment.course_id.in_(course_ids))).all()
+        pending_assignments = sum(1 for aid in all_asgs if aid not in submitted_ids)
+        attempted_qids = set(
+            db.scalars(select(QuizAttempt.quiz_id).where(QuizAttempt.student_id == user.id)).all()
+        )
+        all_quizzes = db.scalars(select(Quiz.id).where(Quiz.course_id.in_(course_ids))).all()
+        upcoming_quizzes = sum(1 for qid in all_quizzes if qid not in attempted_qids)
+
+    dept = db.get(Department, user.department_id) if user.department_id else None
+
     return {
         "enrolled_courses": len(course_ids),
+        "pending_assignments": pending_assignments,
+        "upcoming_quizzes": upcoming_quizzes,
         "attendance_rate": attendance_rate,
+        "points": int(points_total),
         "monthly_points": int(points_total),
+        "rank": 1,
+        "department": dept.name if dept else "",
         "unread_messages": int(unread_count),
         "pending_todos": int(pending_todos),
     }
@@ -179,10 +202,10 @@ def get_dashboard_summary(
 def get_courses(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     course_ids = _enrolled_course_ids(db, user.id)
     if not course_ids:
-        return {"items": []}
+        return []
 
     courses = db.scalars(select(Course).where(Course.id.in_(course_ids))).all()
     doctors = {
@@ -204,7 +227,7 @@ def get_courses(
                 "total_lectures": c.total_lectures,
             }
         )
-    return {"items": items}
+    return items
 
 
 @router.get("/courses/{course_id}")
@@ -250,10 +273,10 @@ def get_course_detail(
 def get_assignments(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     course_ids = _enrolled_course_ids(db, user.id)
     if not course_ids:
-        return {"items": []}
+        return []
 
     assignments = db.scalars(
         select(Assignment).where(Assignment.course_id.in_(course_ids)).order_by(Assignment.due_date)
@@ -284,10 +307,11 @@ def get_assignments(
                 "due_date": _iso(a.due_date),
                 "max_grade": a.max_grade,
                 "submitted": sub is not None,
-                "doctor_final_grade": sub.doctor_final_grade if sub else None,
+                "grade_released": bool(sub.grade_released) if sub else False,
+                "doctor_final_grade": sub.doctor_final_grade if (sub and sub.grade_released) else None,
             }
         )
-    return {"items": items}
+    return items
 
 
 @router.get("/assignments/{assignment_id}")
@@ -325,9 +349,10 @@ def get_assignment_detail(
                 "submitted_at": _iso(sub.submitted_at),
                 "is_late": sub.is_late,
                 "ai_feedback": sub.ai_feedback,
-                "doctor_final_grade": sub.doctor_final_grade,
-                "doctor_feedback": sub.doctor_feedback,
-                "graded_at": _iso(sub.graded_at),
+                "grade_released": bool(sub.grade_released),
+                "doctor_final_grade": sub.doctor_final_grade if sub.grade_released else None,
+                "doctor_feedback": sub.doctor_feedback if sub.grade_released else None,
+                "graded_at": _iso(sub.graded_at) if sub.grade_released else None,
             }
             if sub
             else None
@@ -358,17 +383,53 @@ def submit_assignment(
 
     current_time = _utc_naive()
     is_late = current_time > assignment.due_date
+    sub_id = f"sub-{uuid.uuid4().hex[:12]}"
+
     ai_feedback = "Submission received. Structure and clarity look solid; review edge cases."
+    ai_score = Decimal("8.0")
+    ai_criteria = None
+    ai_rationale = None
+
+    n8n_url = os.getenv("N8N_WEBHOOK_URL", "").strip()
+    if n8n_url:
+        try:
+            resp = httpx.post(
+                n8n_url,
+                json={
+                    "assignment_id": assignment.id,
+                    "submission_id": sub_id,
+                    "assignment_title": assignment.title,
+                    "assignment_description": assignment.description,
+                    "reference_solution": assignment.reference_solution,
+                    "grading_criteria": assignment.grading_criteria or [],
+                    "max_grade": assignment.max_grade,
+                    "student_answer": payload.content.strip(),
+                },
+                timeout=15.0,
+            )
+            if resp.status_code == 200:
+                ai_data = resp.json()
+                ai_feedback = str(ai_data.get("student_feedback") or ai_feedback)
+                if ai_data.get("suggested_score") is not None:
+                    ai_score = Decimal(str(ai_data["suggested_score"]))
+                ai_criteria = ai_data.get("criteria")
+                ai_rationale = ai_data.get("doctor_rationale")
+        except Exception:
+            pass
+
     sub = Submission(
-        id=f"sub-{uuid.uuid4().hex[:12]}",
+        id=sub_id,
         assignment_id=assignment_id,
         student_id=user.id,
         content=payload.content.strip(),
         submitted_at=current_time,
         is_late=is_late,
-        ai_score_out_of_10=Decimal("8.0"),
+        ai_score_out_of_10=ai_score,
         ai_feedback=ai_feedback,
         ai_confidence=Decimal("0.85"),
+        ai_criteria=ai_criteria,
+        ai_rationale=ai_rationale,
+        grade_released=False,
     )
     db.add(sub)
 
@@ -402,10 +463,10 @@ def submit_assignment(
 def get_quizzes(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     course_ids = _enrolled_course_ids(db, user.id)
     if not course_ids:
-        return {"items": []}
+        return []
 
     quizzes = db.scalars(select(Quiz).where(Quiz.course_id.in_(course_ids))).all()
     attempts = {
@@ -428,7 +489,7 @@ def get_quizzes(
                 "total": att.total if att else len(q.questions_json or []),
             }
         )
-    return {"items": items}
+    return items
 
 
 @router.get("/quizzes/{quiz_id}")
@@ -448,10 +509,13 @@ def get_quiz_detail(
             QuizAttempt.student_id == user.id,
         )
     )
-    sanitized_questions = [
-        {k: v for k, v in q.items() if k != "correct_index"}
-        for q in (quiz.questions_json or [])
-    ]
+    if attempt is not None:
+        questions_out = list(quiz.questions_json or [])
+    else:
+        questions_out = [
+            {k: v for k, v in q.items() if k != "correct_index"}
+            for q in (quiz.questions_json or [])
+        ]
     return {
         "id": quiz.id,
         "course_id": quiz.course_id,
@@ -459,12 +523,13 @@ def get_quiz_detail(
         "duration_minutes": quiz.duration_minutes,
         "available_from": _iso(quiz.available_from),
         "available_to": _iso(quiz.available_to),
-        "questions": sanitized_questions,
+        "questions": questions_out,
         "attempt": (
             {
                 "id": attempt.id,
                 "score": attempt.score,
                 "total": attempt.total,
+                "answers": attempt.answers_json,
                 "submitted_at": _iso(attempt.submitted_at),
             }
             if attempt
@@ -544,12 +609,26 @@ def get_attendance(
     db: Session = Depends(get_db),
 ) -> dict:
     course_ids = _enrolled_course_ids(db, user.id)
+    threshold = _get_settings(db).absence_warning_threshold
     if not course_ids:
-        return {"courses": [], "threshold": _get_settings(db).absence_warning_threshold}
+        return {
+            "overall_percentage": 100,
+            "total_lectures": 0,
+            "attended_lectures": 0,
+            "absence_count": 0,
+            "grade_penalty_risk": False,
+            "warning_threshold": threshold,
+            "courses": [],
+            "history": [],
+        }
 
     courses = db.scalars(select(Course).where(Course.id.in_(course_ids))).all()
-    threshold = _get_settings(db).absence_warning_threshold
     result = []
+    history = []
+    total_lectures = 0
+    total_attended = 0
+    total_absences = 0
+
     for c in courses:
         rows = db.execute(
             select(AttendanceRecord, AttendanceSession)
@@ -562,50 +641,71 @@ def get_attendance(
         ).all()
         present = sum(1 for rec, _ in rows if rec.status == "present")
         absent = sum(1 for rec, _ in rows if rec.status == "absent")
-        excused = sum(1 for rec, _ in rows if rec.status == "excused")
         total = len(rows)
+        pct = round((present / total) * 100) if total else 100
+        penalty_status = "penalty" if absent > threshold else ("warning" if absent == threshold else "ok")
+        total_lectures += total
+        total_attended += present
+        total_absences += absent
         result.append(
             {
                 "course_id": c.id,
                 "course_code": c.code,
                 "course_title": c.title,
-                "present": present,
-                "absent": absent,
-                "excused": excused,
+                "attended": present,
+                "absences": absent,
                 "total_sessions": total,
-                "rate": round((present / total) * 100) if total else 100,
+                "percentage": pct,
+                "rate": pct,
+                "penalty_status": penalty_status,
                 "at_risk": absent >= threshold,
-                "records": [
-                    {"date": _iso(sess.date), "status": rec.status, "method": sess.method}
-                    for rec, sess in rows
-                ],
             }
         )
-    return {"courses": result, "threshold": threshold}
+        for rec, sess in rows:
+            history.append(
+                {
+                    "course_code": c.code,
+                    "course_title": c.title,
+                    "lecture_title": "",
+                    "date": _iso(sess.date),
+                    "status": rec.status,
+                }
+            )
+
+    overall_pct = round((total_attended / total_lectures) * 100) if total_lectures else 100
+    history.sort(key=lambda x: x["date"] or "", reverse=True)
+    return {
+        "overall_percentage": overall_pct,
+        "total_lectures": total_lectures,
+        "attended_lectures": total_attended,
+        "absence_count": total_absences,
+        "grade_penalty_risk": any(c["penalty_status"] in {"warning", "penalty"} for c in result),
+        "warning_threshold": threshold,
+        "courses": result,
+        "history": history,
+    }
 
 
 @router.get("/todos")
 def get_todos(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     todos = db.scalars(
         select(Todo).where(Todo.student_id == user.id).order_by(Todo.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": t.id,
-                "title": t.title,
-                "course_code": t.course_code,
-                "due_date": _iso(t.due_date),
-                "priority": t.priority,
-                "completed": t.completed,
-                "created_at": _iso(t.created_at),
-            }
-            for t in todos
-        ]
-    }
+    return [
+        {
+            "id": t.id,
+            "title": t.title,
+            "course_code": t.course_code,
+            "due_date": _iso(t.due_date),
+            "priority": t.priority,
+            "completed": t.completed,
+            "created_at": _iso(t.created_at),
+        }
+        for t in todos
+    ]
 
 
 @router.post("/todos", status_code=201)
@@ -699,17 +799,62 @@ def get_points(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
 ) -> dict:
-    month_key = _utc_naive().strftime("%Y-%m")
+    current_dt = _utc_naive()
+    month_key = current_dt.strftime("%Y-%m")
     entries = db.scalars(
         select(PointsLedger)
         .where(PointsLedger.student_id == user.id, PointsLedger.month == month_key)
         .order_by(PointsLedger.created_at.desc())
     ).all()
     total = sum(e.points for e in entries)
+
+    dept = db.get(Department, user.department_id) if user.department_id else None
+    dept_students = db.scalars(
+        select(User).where(User.role == "student", User.department_id == user.department_id)
+    ).all()
+    totals = []
+    for s in dept_students:
+        pts = (
+            db.scalar(
+                select(func.coalesce(func.sum(PointsLedger.points), 0)).where(
+                    PointsLedger.student_id == s.id, PointsLedger.month == month_key
+                )
+            )
+            or 0
+        )
+        totals.append({"id": s.id, "name": s.full_name, "points": int(pts)})
+    totals.sort(key=lambda x: (-x["points"], x["name"]))
+    rank = next((i + 1 for i, t in enumerate(totals) if t["id"] == user.id), 1)
+    top3 = [
+        {
+            "rank": i + 1,
+            "id": t["id"],
+            "name": t["name"],
+            "points": t["points"],
+            "is_current_user": t["id"] == user.id,
+        }
+        for i, t in enumerate(totals[:3])
+    ]
+
+    source_map: dict[str, int] = {}
+    for e in entries:
+        source_map[e.source] = source_map.get(e.source, 0) + e.points
+    breakdown = [{"source": k, "points": v} for k, v in source_map.items()]
+
+    next_month_year = current_dt.year + (1 if current_dt.month == 12 else 0)
+    next_month_num = 1 if current_dt.month == 12 else current_dt.month + 1
+    reset_date = f"{next_month_year:04d}-{next_month_num:02d}-01"
+
     return {
-        "month": month_key,
+        "current_points": total,
         "total_points": total,
-        "entries": [
+        "department_rank": rank,
+        "department_name": dept.name if dept else "",
+        "current_month": month_key,
+        "points_reset_date": reset_date,
+        "monthly_top_3": top3,
+        "breakdown": breakdown,
+        "ledger": [
             {
                 "id": e.id,
                 "source": e.source,
@@ -725,8 +870,8 @@ def get_points(
 @router.get("/roadmaps")
 def get_roadmaps(
     user: User = Depends(require_role("student")),
-) -> dict:
-    return {"items": []}
+) -> list[dict]:
+    return []
 
 
 @router.get("/inbox/unread-count")
@@ -750,28 +895,26 @@ def get_unread_count(
 def get_inbox(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> list[dict]:
     messages = db.scalars(
         select(Message)
         .where(Message.recipient_id == user.id)
         .order_by(Message.created_at.desc())
     ).all()
-    return {
-        "items": [
-            {
-                "id": m.id,
-                "sender_name": m.sender_name,
-                "sender_type": m.sender_type,
-                "course_id": m.course_id,
-                "type": m.type,
-                "subject": m.subject,
-                "body": m.body,
-                "is_read": m.is_read,
-                "created_at": _iso(m.created_at),
-            }
-            for m in messages
-        ]
-    }
+    return [
+        {
+            "id": m.id,
+            "sender_name": m.sender_name,
+            "sender_type": m.sender_type,
+            "course_id": m.course_id,
+            "type": m.type,
+            "subject": m.subject,
+            "body": m.body,
+            "is_read": m.is_read,
+            "created_at": _iso(m.created_at),
+        }
+        for m in messages
+    ]
 
 
 @router.patch("/inbox/{message_id}/read")

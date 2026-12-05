@@ -1,0 +1,136 @@
+{
+  "name": "A Plus - Workflow 1: Assignment AI Evaluation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "grade-assignment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger-1",
+      "name": "Webhook: Receive Submission",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "webhookId": "aplus-grade-assignment"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\nconst assignmentTitle = String(body.assignment_title || '').trim();\nconst assignmentDescription = String(body.assignment_description || '').trim();\nconst referenceSolution = String(body.reference_solution || '').trim();\nconst gradingCriteria = body.grading_criteria || [];\nconst studentAnswer = String(body.student_answer || '').trim();\n\nif (!studentAnswer) {\n  throw new Error('student_answer is required');\n}\n\nconst systemPrompt = `You are an academic teaching assistant evaluating a student's assignment submission.\nYou MUST return ONLY valid JSON with this exact schema:\n{\n  \"student_feedback\": \"Constructive qualitative feedback for the student. NEVER include any numeric score, grade, or percentage.\",\n  \"suggested_score\": 7.5,\n  \"criteria\": [\n    {\"name\": \"Criterion name\", \"points\": 2.0, \"max_points\": 3.0, \"comment\": \"Brief justification\"}\n  ],\n  \"doctor_rationale\": \"Detailed explanation for the doctor explaining why this suggested_score (0 to 10) was given.\"\n}\nRules:\n1. suggested_score must be a number between 0 and 10.\n2. student_feedback must NOT contain any numbers representing a score or grade.\n3. Compare student_answer against reference_solution and grading_criteria.`;\n\nconst userPrompt = JSON.stringify({\n  assignment_title: assignmentTitle,\n  assignment_description: assignmentDescription,\n  reference_solution: referenceSolution || 'No reference solution provided; evaluate against assignment_description.',\n  grading_criteria: gradingCriteria,\n  student_answer: studentAnswer\n});\n\nreturn [{\n  json: {\n    submission_id: body.submission_id || null,\n    assignment_id: body.assignment_id || null,\n    system_prompt: systemPrompt,\n    user_prompt: userPrompt\n  }\n}];"
+      },
+      "id": "code-prepare-prompt-2",
+      "name": "Code: Prepare AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 0.2,\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    { \"role\": \"system\", \"content\": {{ JSON.stringify($json.system_prompt) }} },\n    { \"role\": \"user\", \"content\": {{ JSON.stringify($json.user_prompt) }} }\n  ]\n}",
+        "options": {}
+      },
+      "id": "http-llm-eval-3",
+      "name": "HTTP: LLM Evaluation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawContent = $input.first().json.choices?.[0]?.message?.content || '{}';\nlet parsed;\ntry {\n  parsed = JSON.parse(rawContent);\n} catch (e) {\n  parsed = {\n    student_feedback: 'Submission received. Please review the core requirements and edge cases.',\n    suggested_score: 0,\n    criteria: [],\n    doctor_rationale: 'Failed to parse AI JSON response.'\n  };\n}\n\nconst scoreNum = Number(parsed.suggested_score);\nconst clampedScore = Number.isFinite(scoreNum)\n  ? Math.max(0, Math.min(10, Math.round(scoreNum * 10) / 10))\n  : 0;\n\nconst criteria = Array.isArray(parsed.criteria) ? parsed.criteria.map(c => ({\n  name: String(c.name || 'Criterion'),\n  points: Number(c.points || 0),\n  max_points: Number(c.max_points || 0),\n  comment: String(c.comment || '')\n})) : [];\n\nreturn [{\n  json: {\n    student_feedback: String(parsed.student_feedback || 'Submission received.'),\n    suggested_score: clampedScore,\n    criteria,\n    doctor_rationale: String(parsed.doctor_rationale || '')\n  }\n}];"
+      },
+      "id": "code-parse-sanitize-4",
+      "name": "Code: Parse & Sanitize Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-webhook-5",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1180,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Receive Submission": {
+      "main": [
+        [
+          {
+            "node": "Code: Prepare AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Prepare AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "HTTP: LLM Evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: LLM Evaluation": {
+      "main": [
+        [
+          {
+            "node": "Code: Parse & Sanitize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Parse & Sanitize Output": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
+}

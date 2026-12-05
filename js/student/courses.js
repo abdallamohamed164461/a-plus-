@@ -7,6 +7,7 @@ import { getAttendance, getAssignments, getCourse, getCourses, getQuizzes, submi
 import { initStudentPage, setPageTitle } from "../core/layout.js";
 import { STRINGS } from "../config/strings.js";
 import { createErrorState } from "../components/error-state.js";
+import { createDataTable } from "../components/data-table.js";
 import { createEmptyState } from "../components/empty-state.js";
 import { createFormField, showFieldErrors } from "../components/form-field.js";
 import { createProgressRing } from "../components/progress-ring.js";
@@ -140,7 +141,15 @@ function renderCourseDetail(course, assignments, quizzes, attendance) {
       material.href = lecture.material_url;
       material.target = "_blank";
       material.rel = "noopener noreferrer";
-      material.textContent = STRINGS.courses.material;
+      material.textContent = `↗ ${STRINGS.courses.material}`;
+      material.style.display = "inline-flex";
+      material.style.alignItems = "center";
+      material.style.justifyContent = "center";
+      material.style.width = "100%";
+      material.style.padding = "8px 16px";
+      material.style.borderRadius = "8px";
+      material.style.border = "1px solid var(--primary)";
+      material.style.fontWeight = "600";
       card.append(material);
     }
     card.append(createRatingForm("lecture", lecture.id, course.id, STRINGS.courses.rateLecture));

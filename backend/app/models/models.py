@@ -140,6 +140,8 @@ class Assignment(IdModel):
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
+    reference_solution: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    grading_criteria: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     due_date: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)
     max_grade: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)
@@ -166,8 +168,11 @@ class Submission(IdModel):
     ai_score_out_of_10: Mapped[Optional[Decimal]] = mapped_column(Numeric(3, 1), nullable=True)
     ai_feedback: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     ai_confidence: Mapped[Optional[Decimal]] = mapped_column(Numeric(3, 2), nullable=True)
+    ai_criteria: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    ai_rationale: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     doctor_final_grade: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     doctor_feedback: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    grade_released: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     graded_at: Mapped[Optional[datetime]] = mapped_column(DATETIME(fsp=6), nullable=True)
 
 

@@ -4,6 +4,15 @@
 
 Mock logic stages 0–4 and all Student/Doctor UI stages A–E are implemented. Department Admin batches 1–3 are wired. Dean B1 analytics, reports, and active settings are implemented. Dean B2 announcements, dean inbox, admin-to-dean messaging, doctor received inbox and unread indicators, and a 4-role end-to-end scenario are implemented and verified. The Node runner verifies 30 scenarios. Next: Department Admin and Dean remaining UI polish and demo seed.
 
+## Backend parity P0/P1 intake (2026-12-05)
+
+- Read `docs/PROJECT-CONTEXT.md`, this progress log, `docs/api-contract.md`, `docs/data-model.md`, `backend/README.md`, and `A+ schema.sql`. Did not open, print, or copy `backend/.env`.
+- Added `backend/scripts/run_parity_server.sh`: it requires `TEST_DATABASE_URL` from the caller, forces `APP_ENV=test`, applies migrations, and starts port 8000 without printing connection data.
+- Added `backend/scripts/check_contract.py`: it compares the served `/openapi.json` routes against `docs/api-contract.md`, prints a per-route table, and fails on either directional mismatch.
+- Verified mock baseline locally: `node dev/node-test-runner.mjs` reported **30 passed, 0 failed** (full output retained in the task transcript).
+- Real backend baseline is **not run**: this environment has no `TEST_DATABASE_URL`, `DATABASE_URL`, `JWT_SECRET`, or `APP_ENV` set, and `http://127.0.0.1:8000/openapi.json` was unreachable. No FastAPI parity result is claimed.
+- P1 is not complete: `js/dev/test-scenarios.js` still invokes the mock router directly, so `node dev/node-test-runner.mjs --api …` does not yet run the same scenarios through `js/api/*-api.js` against FastAPI. Do not advance beyond Gate 1 until this harness and a real baseline are completed.
+
 ## Backend stage B1 (2026-11-25)
 
 - Added `backend/` FastAPI scaffold with environment-only configuration, SQLAlchemy 2 typed models, initial Alembic migration, JWT/bcrypt authentication, role dependency helpers, CORS, and dev/test reset/clock routes.

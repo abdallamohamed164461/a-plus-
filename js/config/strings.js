@@ -414,7 +414,7 @@ export const STRINGS = {
   },
 
   todo: {
-    title: "To-do",
+    title: "To-Do List",
     add: "Add task",
     task: "Task title",
     due: "Due date",

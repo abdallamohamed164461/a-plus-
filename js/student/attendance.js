@@ -50,7 +50,7 @@ function renderAttendance(data) {
   overall.textContent = STRINGS.attendance.overall;
   const counts = document.createElement("p");
   counts.className = "tabular-nums";
-  counts.textContent = `${data.attended_lectures} ${STRINGS.attendance.attended} · ${data.absence_count} ${STRINGS.attendance.absences} · ${data.total_lectures} ${STRINGS.attendance.sessions}`;
+  counts.textContent = `${STRINGS.attendance.attended}: ${data.attended_lectures} · ${STRINGS.attendance.absences}: ${data.absence_count} · ${STRINGS.attendance.sessions}: ${data.total_lectures}`;
   const threshold = document.createElement("p");
   threshold.textContent = `${STRINGS.attendance.threshold}: ${data.warning_threshold}`;
   summaryText.append(overall, counts, threshold);
@@ -58,21 +58,51 @@ function renderAttendance(data) {
   const courseGrid = document.createElement("div");
   courseGrid.className = "page-grid";
   if (!data.courses.length) courseGrid.append(createEmptyState(STRINGS.shared.noItems));
-  data.courses.forEach((course, index) => courseGrid.append(createCourseSummary(course, index, data.warning_threshold)));
-  const historyTitle = document.createElement("h3");
-  historyTitle.textContent = STRINGS.attendance.history;
-  const table = createDataTable({
-    label: STRINGS.attendance.history,
-    emptyMessage: STRINGS.attendance.noHistory,
-    rows: data.history,
-    columns: [
-      { key: "course_code", label: STRINGS.attendance.course },
-      { key: "lecture_title", label: STRINGS.attendance.lecture },
-      { key: "date", label: STRINGS.attendance.date },
-      { key: "status", label: STRINGS.attendance.recordStatus, render: (row) => createStatusDot(attendanceStatus(row.status), statusVariant(row.status)) },
-    ],
+  const logsSection = document.createElement("section");
+  logsSection.className = "page-stack";
+  logsSection.hidden = true;
+
+  data.courses.forEach((course, index) => {
+    const card = createCourseSummary(course, index, data.warning_threshold);
+    card.classList.add("card--interactive");
+    card.style.cursor = "pointer";
+    card.setAttribute("role", "button");
+    card.tabIndex = 0;
+    const openCourseLogs = () => {
+      const courseLogs = (data.history || []).filter((h) => h.course_code === course.course_code);
+      logsSection.innerHTML = "";
+      logsSection.hidden = false;
+      const logsTitle = document.createElement("h3");
+      logsTitle.textContent = `${course.course_code} – ${course.course_title} (${STRINGS.attendance.history})`;
+      logsSection.append(logsTitle);
+      if (!courseLogs.length) {
+        logsSection.append(createEmptyState(STRINGS.attendance.noHistory));
+      } else {
+        logsSection.append(
+          createDataTable({
+            label: `${course.course_code} ${STRINGS.attendance.history}`,
+            emptyMessage: STRINGS.attendance.noHistory,
+            rows: courseLogs,
+            columns: [
+              { key: "date", label: STRINGS.attendance.date },
+              { key: "lecture_title", label: STRINGS.attendance.lecture },
+              { key: "status", label: STRINGS.attendance.recordStatus, render: (row) => createStatusDot(attendanceStatus(row.status), statusVariant(row.status)) },
+            ],
+          })
+        );
+      }
+      logsSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    card.addEventListener("click", openCourseLogs);
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openCourseLogs();
+      }
+    });
+    courseGrid.append(card);
   });
-  page.append(heading, summary, courseGrid, historyTitle, table);
+  page.append(heading, summary, courseGrid, logsSection);
   root.append(page);
 }
 
@@ -90,14 +120,45 @@ function createCourseSummary(course, index, warningThreshold) {
   title.textContent = course.course_code;
   const description = document.createElement("p");
   description.textContent = course.course_title;
-  const counts = document.createElement("p");
-  counts.className = "tabular-nums";
-  counts.textContent = `${course.attended} ${STRINGS.attendance.attended} · ${course.absences} / ${warningThreshold} ${STRINGS.attendance.absences}`;
+  const stats = document.createElement("div");
+  stats.style.display = "grid";
+  stats.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+  stats.style.gap = "8px";
+  stats.style.marginTop = "6px";
+
+  [
+    ["Attended", `${course.attended}`],
+    ["Absences", `${course.absences} / ${warningThreshold}`],
+    ["Sessions", `${course.total_sessions}`],
+  ].forEach(([label, val]) => {
+    const box = document.createElement("div");
+    const lbl = document.createElement("span");
+    lbl.className = "muted";
+    lbl.style.display = "block";
+    lbl.style.fontSize = "0.8rem";
+    lbl.textContent = label;
+    const num = document.createElement("strong");
+    num.className = "tabular-nums";
+    num.textContent = val;
+    box.append(lbl, num);
+    stats.append(box);
+  });
+
+  const warningText =
+    course.penalty_status === "penalty"
+      ? "Warning: exceeded absence limit"
+      : course.penalty_status === "warning"
+        ? "Warning: absence threshold reached"
+        : "No absence warning";
   const status = createStatusDot(
-    STRINGS.attendance.statusLabels[course.penalty_status] || course.penalty_status,
-    course.penalty_status === "normal" ? "success" : course.penalty_status === "penalty" ? "danger" : "warning"
+    warningText,
+    course.penalty_status === "normal" || course.penalty_status === "ok"
+      ? "success"
+      : course.penalty_status === "penalty"
+        ? "danger"
+        : "warning"
   );
-  content.append(title, description, counts, status);
+  content.append(title, description, stats, status);
   card.append(ring, content);
   return card;
 }

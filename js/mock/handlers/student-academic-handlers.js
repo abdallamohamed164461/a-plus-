@@ -237,6 +237,7 @@ export function formatAssignmentForStudent(db, asg, studentId) {
     max_grade:    asg.max_grade,
     status,
     submitted_at:   sub?.submitted_at   ?? null,
+    content:        sub?.content        ?? null,
     is_late:        sub?.is_late        ?? null,
     ai_feedback:    sub?.ai_feedback    ?? null,   // ai_score_out_of_10 intentionally omitted
     final_grade:    sub?.doctor_final_grade ?? null,
@@ -266,7 +267,8 @@ export function handleStudentQuiz(db, user, quizId) {
   const isActive = new Date(quiz.available_from) <= now && new Date(quiz.available_to) >= now;
   const formatted = formatQuizForStudent(db, quiz, user.id, now);
 
-  // Only expose questions when the quiz is active and not yet attempted
+  // Expose questions without correct_index when active and not yet attempted;
+  // expose full questions + student answers for review after completion.
   if (isActive && !attempt) {
     formatted.questions = quiz.questions.map((q) => ({
       id:      q.id,
@@ -275,6 +277,9 @@ export function handleStudentQuiz(db, user, quizId) {
       points:  q.points,
       // correct_index intentionally omitted
     }));
+  } else if (attempt) {
+    formatted.questions = quiz.questions;
+    formatted.answers = attempt.answers;
   }
   return ok(formatted);
 }
