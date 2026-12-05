@@ -21,6 +21,7 @@ let courses = [];
 let searchTerm = "";
 let courseFilter = "";
 let statusFilter = "";
+let resultsContainer = null;
 
 /** Mounts the protected students page and loads its directory data. */
 async function start() {
@@ -34,7 +35,7 @@ async function start() {
 /** Loads department courses and the current student directory. */
 async function loadStudents() {
   try {
-    [students, courses] = await Promise.all([getAdminStudents(courseFilter || undefined), getAdminCourses()]);
+    [students, courses] = await Promise.all([getAdminStudents(courseFilter || undefined, searchTerm), getAdminCourses()]);
     renderStudents();
   } catch (error) {
     root.replaceChildren(createErrorState(error.message || STRINGS.adminStudents.loadError, loadStudents));
@@ -53,10 +54,20 @@ function renderStudents() {
   const add = createButton(STRINGS.adminStudents.add, "btn btn-primary", () => openStudentDialog());
   header.append(title, add);
   page.append(header, createFilters());
-  const visible = students.filter(matchesFilters);
-  if (!visible.length) page.append(createEmptyState(STRINGS.adminStudents.noStudents));
-  else page.append(createDataTable({ label: STRINGS.adminStudents.title, emptyMessage: STRINGS.adminStudents.noStudents, rows: visible, columns: tableColumns() }));
+  resultsContainer = document.createElement("div");
+  resultsContainer.className = "page-stack";
+  page.append(resultsContainer);
+  renderResults();
   root.append(page);
+}
+
+/** Renders only the directory rows so typing in search keeps the input and focus intact. */
+function renderResults() {
+  if (!resultsContainer) return;
+  resultsContainer.replaceChildren();
+  const visible = students.filter(matchesFilters);
+  if (!visible.length) resultsContainer.append(createEmptyState(STRINGS.adminStudents.noStudents));
+  else resultsContainer.append(createDataTable({ label: STRINGS.adminStudents.title, emptyMessage: STRINGS.adminStudents.noStudents, rows: visible, columns: tableColumns() }));
 }
 
 /** Creates accessible search, course, and account-status filters. */
@@ -67,7 +78,10 @@ function createFilters() {
   const searchInput = search.querySelector("input");
   searchInput.placeholder = STRINGS.adminStudents.searchPlaceholder;
   searchInput.value = searchTerm;
-  searchInput.addEventListener("input", () => { searchTerm = searchInput.value; renderStudents(); });
+  searchInput.addEventListener("input", () => {
+    searchTerm = searchInput.value;
+    renderResults();
+  });
   const course = createFormField({ label: STRINGS.adminStudents.course, name: "course", options: [{ value: "", text: STRINGS.adminStudents.allCourses }, ...courses.map((item) => ({ value: item.id, text: `${item.code} — ${item.title}` }))] });
   const courseSelect = course.querySelector("select");
   courseSelect.value = courseFilter;

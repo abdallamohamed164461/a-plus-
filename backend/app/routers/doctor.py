@@ -1,5 +1,5 @@
 """Doctor domain FastAPI router matching docs/api-contract.md."""
-from datetime import date as dt_date, datetime, timezone
+from datetime import date as dt_date, datetime, timedelta, timezone
 from typing import Any
 import uuid
 from fastapi import APIRouter, Depends, Query
@@ -199,12 +199,53 @@ def get_dashboard_summary(
         )
         or 0
     )
+    upcoming_deadlines = 0
+    students_at_risk = 0
+    avg_rating = 0.0
+    if course_ids:
+        current_dt = _utc_naive()
+        week_end = current_dt + timedelta(days=7)
+        upcoming_deadlines = (
+            db.scalar(
+                select(func.count(Assignment.id)).where(
+                    Assignment.course_id.in_(course_ids),
+                    Assignment.due_date >= current_dt,
+                    Assignment.due_date <= week_end,
+                )
+            )
+            or 0
+        )
+        threshold = _get_settings(db).absence_warning_threshold
+        absent_rows = db.execute(
+            select(
+                AttendanceRecord.student_id,
+                AttendanceSession.course_id,
+                func.count(AttendanceRecord.id),
+            )
+            .join(AttendanceSession, AttendanceRecord.session_id == AttendanceSession.id)
+            .where(
+                AttendanceSession.course_id.in_(course_ids),
+                AttendanceRecord.status == "absent",
+            )
+            .group_by(AttendanceRecord.student_id, AttendanceSession.course_id)
+        ).all()
+        students_at_risk = sum(1 for _, _, cnt in absent_rows if cnt >= threshold)
+
+        ratings = db.scalars(
+            select(Rating).where(
+                ((Rating.target_type == "doctor") & (Rating.target_id == user.id))
+                | Rating.course_id.in_(course_ids)
+            )
+        ).all()
+        if ratings:
+            avg_rating = round(sum(r.score for r in ratings) / len(ratings), 2)
+
     return {
         "active_courses_count": len(courses),
         "pending_submissions_to_grade": int(pending_grading),
-        "students_at_absence_risk": 0,
-        "upcoming_deadlines": 0,
-        "average_student_rating": 0.0,
+        "students_at_absence_risk": int(students_at_risk),
+        "upcoming_deadlines": int(upcoming_deadlines),
+        "average_student_rating": avg_rating,
         "total_enrolled_students": int(total_students),
         "courses_count": len(courses),
         "students_count": int(total_students),
@@ -936,14 +977,19 @@ def get_ratings(
         )
     ).all()
     avg_score = round(sum(r.score for r in ratings) / len(ratings), 2) if ratings else 0.0
+    comments_list = [
+        {"score": r.score, "comment": r.comment, "created_at": _iso(r.created_at)}
+        for r in ratings
+        if r.comment
+    ]
     return {
+        "overall_average": avg_score,
+        "total_count": len(ratings),
+        "courses": [],
         "average_score": avg_score,
         "count": len(ratings),
-        "comments": [
-            {"score": r.score, "comment": r.comment, "created_at": _iso(r.created_at)}
-            for r in ratings
-            if r.comment
-        ],
+        "anonymous_comments": comments_list,
+        "comments": comments_list,
     }
 
 

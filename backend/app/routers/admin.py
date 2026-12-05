@@ -34,11 +34,13 @@ class CreateStudentRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=120)
     university_id: str | None = Field(default=None, max_length=50)
     academic_level: str | None = Field(default=None, max_length=20)
+    level: str | None = Field(default=None, max_length=20)
 
 
 class UpdateStudentRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=120)
     academic_level: str | None = Field(default=None, max_length=20)
+    level: str | None = Field(default=None, max_length=20)
 
 
 class CreateDoctorRequest(BaseModel):
@@ -159,12 +161,20 @@ def get_dashboard_summary(
 def get_students(
     course_id: str | None = Query(default=None),
     academic_level: str | None = Query(default=None),
+    search: str | None = Query(default=None),
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
     stmt = select(User).where(User.department_id == user.department_id, User.role == "student")
     if academic_level:
         stmt = stmt.where(User.academic_level == academic_level)
+    if search:
+        term = f"%{search.strip()}%"
+        stmt = stmt.where(
+            func.lower(User.full_name).like(func.lower(term))
+            | func.lower(User.email).like(func.lower(term))
+            | func.lower(User.university_id).like(func.lower(term))
+        )
     if course_id:
         enrolled_ids = list(
             db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == course_id)).all()
@@ -190,6 +200,7 @@ def get_students(
             "email": s.email,
             "university_id": s.university_id,
             "academic_level": s.academic_level,
+            "level": s.academic_level,
             "disabled": s.disabled,
             "enrolled_courses": by_student.get(s.id, []),
         }
@@ -204,6 +215,7 @@ def create_student(
     db: Session = Depends(get_db),
 ) -> dict:
     temp_password = secrets.token_urlsafe(10)
+    level = payload.level if payload.level is not None else payload.academic_level
     student = User(
         id=f"usr-{uuid.uuid4().hex[:12]}",
         email=payload.email.strip().lower(),
@@ -212,7 +224,7 @@ def create_student(
         role="student",
         department_id=user.department_id,
         university_id=payload.university_id,
-        academic_level=payload.academic_level,
+        academic_level=level,
         disabled=False,
         created_at=_utc_naive(),
     )
@@ -240,10 +252,16 @@ def update_student(
     student = _require_dept_user(db, student_id, user.department_id, "student")
     if payload.full_name is not None:
         student.full_name = payload.full_name.strip()
-    if payload.academic_level is not None:
-        student.academic_level = payload.academic_level
+    level = payload.level if payload.level is not None else payload.academic_level
+    if level is not None:
+        student.academic_level = level
     db.commit()
-    return {"id": student.id, "full_name": student.full_name, "academic_level": student.academic_level}
+    return {
+        "id": student.id,
+        "full_name": student.full_name,
+        "academic_level": student.academic_level,
+        "level": student.academic_level,
+    }
 
 
 @router.post("/students/{student_id}/deactivate")
@@ -272,13 +290,31 @@ def reactivate_student(
 
 @router.get("/doctors")
 def get_doctors(
+    search: str | None = Query(default=None),
+    course_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    doctors = db.scalars(
-        select(User).where(User.department_id == user.department_id, User.role == "doctor")
-    ).all()
+    stmt = select(User).where(User.department_id == user.department_id, User.role == "doctor")
+    if search:
+        term = f"%{search.strip()}%"
+        stmt = stmt.where(
+            func.lower(User.full_name).like(func.lower(term))
+            | func.lower(User.email).like(func.lower(term))
+            | func.lower(User.university_id).like(func.lower(term))
+        )
+    if status == "active":
+        stmt = stmt.where(User.disabled.is_(False))
+    elif status == "disabled":
+        stmt = stmt.where(User.disabled.is_(True))
+    doctors = db.scalars(stmt.order_by(User.full_name)).all()
     courses = db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
+    if course_id:
+        course = next((c for c in courses if c.id == course_id), None)
+        if course is None:
+            raise api_error(403, "Forbidden: course belongs to another department.")
+        doctors = [doctor for doctor in doctors if course.doctor_id == doctor.id]
     by_doctor: dict[str, list[dict]] = {}
     for c in courses:
         by_doctor.setdefault(c.doctor_id, []).append({"id": c.id, "code": c.code, "title": c.title})
@@ -500,6 +536,8 @@ def get_attendance(
     db: Session = Depends(get_db),
 ) -> list[dict]:
     courses = db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
+    setting = _get_settings(db)
+    threshold = setting.absence_warning_threshold
     items = []
     for c in courses:
         sessions = db.scalars(
@@ -513,6 +551,14 @@ def get_attendance(
         total = len(records)
         present = sum(1 for r in records if r.status == "present")
         rate = round((present / total) * 100) if total else 100
+        enrolled_ids = list(
+            db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == c.id)).all()
+        )
+        at_risk_count = sum(
+            1
+            for student_id in set(enrolled_ids)
+            if sum(1 for r in records if r.student_id == student_id and r.status == "absent") >= threshold
+        )
         items.append(
             {
                 "course_id": c.id,
@@ -520,7 +566,8 @@ def get_attendance(
                 "course_title": c.title,
                 "total_sessions": len(sessions),
                 "avg_attendance_rate": rate,
-                "at_risk_count": 0,
+                "at_risk_count": at_risk_count,
+                "warning_count": at_risk_count,
             }
         )
     return items
@@ -528,17 +575,30 @@ def get_attendance(
 
 @router.get("/points")
 def get_points(
+    course_id: str | None = Query(default=None),
+    level: str | None = Query(default=None),
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
     month_key = _utc_naive().strftime("%Y-%m")
-    students = db.scalars(
+    stmt = (
         select(User).where(
             User.department_id == user.department_id,
             User.role == "student",
             User.disabled.is_(False),
         )
-    ).all()
+    )
+    if level:
+        stmt = stmt.where(User.academic_level == level)
+    if course_id:
+        course = db.get(Course, course_id)
+        if course is None or course.department_id != user.department_id:
+            raise api_error(403, "Forbidden: course belongs to another department.")
+        enrolled_ids = list(
+            db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == course_id)).all()
+        )
+        stmt = stmt.where(User.id.in_(enrolled_ids)) if enrolled_ids else stmt.where(User.id == "")
+    students = db.scalars(stmt).all()
     ranking = []
     for s in students:
         pts = (
@@ -550,7 +610,12 @@ def get_points(
             )
             or 0
         )
-        ranking.append({"student_id": s.id, "full_name": s.full_name, "points": int(pts)})
+        ranking.append({
+            "student_id": s.id,
+            "full_name": s.full_name,
+            "points": int(pts),
+            "level": s.academic_level,
+        })
     ranking.sort(key=lambda x: x["points"], reverse=True)
     return [
         {
@@ -558,6 +623,7 @@ def get_points(
             "student_id": entry["student_id"],
             "full_name": entry["full_name"],
             "points": entry["points"],
+            "level": entry["level"],
         }
         for idx, entry in enumerate(ranking)
     ]
