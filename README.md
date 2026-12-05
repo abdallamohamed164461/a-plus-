@@ -381,8 +381,7 @@ python3 -m http.server 3000
 Then navigate to: `http://localhost:3000/index.html`
 
 ### Loading splash
-
-The shared splash is implemented by `css/splash.css` and `js/core/splash.js`. It appears after successful login and when a valid browser session opens the site directly. It is shown once per browser session using `aplus_splash_seen`, loads real profile and dashboard data, locks the page while active, and routes to the existing role dashboard after completion.
+On a fresh browser session, `index.html` opens the standalone `loading/index.html` splash once, then always returns to the sign-in page. Its startup greeting is generic and it never routes a saved session directly to an account. Successful login still shows the shared splash while the role profile and dashboard load, then routes to that role's dashboard. The `aplus_splash_seen` sessionStorage key prevents the startup splash from repeating during navigation or logout. The splash locks the page while active.
 
 Developer previews are available at `http://localhost:3000/dev/splash-preview.html` with normal, slow-network, error, and reduced-motion states.
 
