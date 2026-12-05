@@ -2,8 +2,8 @@
  * login.js – UI logic of the login page.
  * Flow: validate input → call api.login → save session → redirect by role.
  */
-import { login, saveSession, ApiError, getCurrentUser, isAuthenticated } from "./api.js";
-import { BRANDING, ROLE_ROUTES, STORAGE_KEYS, SPLASH_SESSION_STORAGE_KEY, SPLASH_LOGIN_MINIMUM_MS } from "./config.js";
+import { login, saveSession, ApiError } from "./api.js";
+import { BRANDING, ROLE_ROUTES, STORAGE_KEYS, SPLASH_LOGIN_MINIMUM_MS } from "./config.js";
 import { showSplash } from "./core/splash.js";
 import { STRINGS } from "./config/strings.js";
 import { getDashboardSummary, getProfile as getStudentProfile } from "./api/student-api.js";
@@ -83,9 +83,7 @@ function mountBrandLogo() {
 
 mountBrandLogo();
 
-/* ---------- Startup splash for an existing valid browser session ---------- */
-
-/** Creates real splash steps for the active role before redirecting. */
+/** Creates real splash steps for the active role after successful login. */
 function createLoginSplashSteps(role) {
   const profileStep = {
     name: "loadingProfile",
@@ -118,20 +116,6 @@ function createLoginSplashSteps(role) {
     dashboardStep,
   ];
 }
-
-/** Shows the once-per-session splash before redirecting an existing valid session. */
-async function startExistingSessionSplash() {
-  if (!isAuthenticated()) return;
-  const user = getCurrentUser();
-  const target = ROLE_ROUTES[user?.role];
-  if (!target) return;
-  await showSplash({ steps: createLoginSplashSteps(user.role) });
-  if (!document.querySelector(".a-plus-splash")) {
-    window.location.replace(target);
-  }
-}
-
-startExistingSessionSplash();
 
 /* ---------- Restore Remember Me on page load ---------- */
 // لو المستخدم كان محدد Remember me بنرجع الـ identifier والـ password والـ checkbox متعلم تلقائياً
