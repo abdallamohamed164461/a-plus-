@@ -9,7 +9,6 @@
    ========================================================================== */
 
 import { getCurrentUser, isAuthenticated } from "./api.js";
-import { ROLE_ROUTES } from "./config.js";
 import { STRINGS } from "./config/strings.js";
 import { showSplash } from "./core/splash.js";
 import { getDashboardSummary, getProfile as getStudentProfile } from "./api/student-api.js";
@@ -54,15 +53,11 @@ function buildStartupSteps(role) {
 
 /** Shows the startup splash every time index.html is opened. */
 async function startIndexLoading() {
-  const user = getCurrentUser();
-  const role = isAuthenticated() ? user?.role : null;
+  const role = null;
   const completed = await showSplash({
     force: true,
     steps: buildStartupSteps(role),
   });
-  if (completed && role && ROLE_ROUTES[role]) {
-    window.location.replace(ROLE_ROUTES[role]);
-  }
 }
 
 startIndexLoading();
