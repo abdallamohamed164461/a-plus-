@@ -24,6 +24,7 @@ from app.models.models import (
     QuizAttempt,
     Rating,
     Roadmap,
+    Section,
     Setting,
     Submission,
     Todo,
@@ -65,6 +66,7 @@ def get_expected_counts() -> dict[str, int]:
         "courses": len(data.get("courses", [])),
         "enrollments": len(data.get("enrollments", [])),
         "lectures": len(data.get("lectures", [])),
+        "sections": len(data.get("sections", [])),
         "assignments": len(data.get("assignments", [])),
         "submissions": len(data.get("submissions", [])),
         "quizzes": len(data.get("quizzes", [])),
@@ -148,6 +150,19 @@ def _insert_seed_records(db: Session, data: dict[str, Any], *, merge: bool) -> N
                 number=int(item["number"]),
                 title=item["title"],
                 date=_parse_date(item["date"]),
+                material_url=item.get("material_url"),
+            )
+        )
+    db.flush()
+
+    for item in data.get("sections", []):
+        op(
+            Section(
+                id=item["id"],
+                course_id=item["course_id"],
+                number=int(item["number"]),
+                title=item["title"],
+                date=_parse_date(item.get("date")),
                 material_url=item.get("material_url"),
             )
         )
@@ -291,6 +306,7 @@ def _insert_seed_records(db: Session, data: dict[str, Any], *, merge: bool) -> N
                 target_id=item["target_id"],
                 course_id=item.get("course_id"),
                 lecture_id=item.get("lecture_id"),
+                section_id=item.get("section_id"),
                 score=int(item["score"]),
                 comment=item.get("comment"),
                 created_at=_parse_dt(item["created_at"]),
@@ -364,6 +380,7 @@ def reset_seed() -> None:
             Quiz,
             Submission,
             Assignment,
+            Section,
             Lecture,
             Enrollment,
             Course,

@@ -552,21 +552,21 @@ Retrieves personal profile details for the authenticated student.
 ---
 
 ### 3.21 Submit Anonymous Rating
-Submits anonymous numerical rating and optional review for a lecture or doctor.
+Submits an anonymous numerical rating and optional review for a lecture, section, or doctor.
 
 - **Method / Path:** `POST /student/ratings`
 - **Allowed Roles:** `student`
 - **Request Body:**
 ```json
 {
-  "target_type": "doctor",
-  "target_id": "usr-6",
+  "target_type": "section",
+  "target_id": "sec-a1",
   "course_id": "crs-a",
   "score": 5,
-  "comment": "Exceptional teaching."
+  "comment": "The lab exercises were helpful."
 }
 ```
-  - `target_type` (string, required: `"lecture"|"doctor"`)
+  - `target_type` (string, required: `"lecture"|"section"|"doctor"`)
   - `target_id` (string, required)
   - `course_id` (string, required)
   - `score` (integer, required: `1–5`)
@@ -576,17 +576,17 @@ Submits anonymous numerical rating and optional review for a lecture or doctor.
   - `403 Forbidden`: Not enrolled in course.
   - `422 Unprocessable Entity`: Invalid score (not 1–5) or missing required fields.
   - `429 Too Many Requests`: Rating submitted within `rating_cooldown_days`.
-- **Business Rule & Source:** Strict anonymity. Stored without student identity exposed in doctor or dean aggregations. Handled in `student-engagement-handlers.js`, verified in `sc-9-ratings-anonymity-cooldown`.
+- **Business Rule & Source:** Students may submit one rating per lecture or section, and one doctor rating per course. Section ratings require enrollment in the section's course. Reviewer identities are not exposed in doctor or dean aggregates. Handled in `student-engagement-handlers.js`.
 
 ---
 
 ### 3.22 Retrieve My Ratings
-Retrieves the authenticated student's own submitted lecture and doctor ratings.
+Retrieves the authenticated student's own submitted lecture, section, and doctor ratings.
 
 - **Method / Path:** `GET /student/ratings`
 - **Allowed Roles:** `student`
-- **Response `200 OK`:** Array of submitted ratings with `target_type`, `target_id`, `course_id`, `lecture_id`, `score`, `comment`, and `created_at`.
-- **Business Rule:** Lecture ratings are unique per student and lecture. Course-level doctor ratings are unique per student and course.
+- **Response `200 OK`:** Array of submitted ratings with `target_type`, `target_id`, `course_id`, `lecture_id`, `section_id`, `score`, `comment`, and `created_at`.
+- **Business Rule:** Lecture and section ratings are unique per student and target. Course-level doctor ratings are unique per student and course.
 - **Error Statuses:** `401`.
 
 ---
@@ -630,7 +630,7 @@ Retrieves detail for a specific doctor-owned course including lecture schedule.
 - **Method / Path:** `GET /doctor/courses/{course_id}`
 - **Allowed Roles:** `doctor`
 - **Path Parameters:** `course_id` (string, required)
-- **Response `200 OK`:** Course object with `lectures` array.
+- **Response `200 OK`:** Course object with `lectures` and ordered `sections` arrays. Each section includes `id`, `number`, `title`, `date`, and optional `material_url`.
 - **Error Statuses:**
   - `404 Not Found`: Course not found or instructed by another doctor.
 - **Business Rule & Source:** Isolation enforced. Handled in `doctor-academic-handlers.js`, verified in `sc-2b-cross-doctor-isolation`.
@@ -736,6 +736,39 @@ Updates metadata for a lecture belonging to the doctor.
 - **Response `200 OK`:** Updated lecture object.
 - **Error Statuses:** `403`, `404`, `422`.
 - **Business Rule & Source:** Handled in `doctor-academic-handlers.js`.
+
+---
+
+### Doctor Add Course Section
+Adds a numbered section with a title, date, and optional material URL to a doctor-owned course.
+
+- **Method / Path:** `POST /doctor/sections`
+- **Allowed Roles:** `doctor`
+- **Request Body:**
+```json
+{
+  "course_id": "crs-a",
+  "number": 4,
+  "title": "Section 4",
+  "date": "2026-10-28",
+  "material_url": "https://materials.aplus.edu/sections/crs-a-4.pdf"
+}
+```
+- **Response `201 Created`:** Section object (`id`, `course_id`, `number`, `title`, `date`, `material_url`).
+- **Error Statuses:** `403` for a course owned by another doctor; `422` for an invalid or duplicate section number.
+- **Business Rule:** Section numbers are unique within each course. Course details expose sections to its doctor and enrolled students.
+
+---
+
+### Doctor Update Course Section
+Updates section details for a course owned by the doctor.
+
+- **Method / Path:** `PATCH /doctor/sections/{section_id}`
+- **Allowed Roles:** `doctor`
+- **Path Parameters:** `section_id` (string, required)
+- **Request Body:** Partial object (`number`, `title`, `date`, `material_url`).
+- **Response `200 OK`:** Updated section object.
+- **Error Statuses:** `403`, `404`, `422`; section numbers remain unique within each course.
 
 ---
 
@@ -1701,7 +1734,7 @@ Retrieves personal profile details for the Dean.
 
 ---
 
-## 7. Complete Route Inventory (86 Endpoints)
+## 7. Complete Route Inventory (88 Endpoints)
 
 | Role | Method | Path |
 |---|---|---|
@@ -1737,6 +1770,8 @@ Retrieves personal profile details for the Dean.
 | Doctor | PATCH | `/doctor/assignments/{assignment_id}` |
 | Doctor | POST | `/doctor/lectures` |
 | Doctor | PATCH | `/doctor/lectures/{lecture_id}` |
+| Doctor | POST | `/doctor/sections` |
+| Doctor | PATCH | `/doctor/sections/{section_id}` |
 | Doctor | POST | `/doctor/submissions/{submission_id}/grade` |
 | Doctor | GET | `/doctor/quizzes` |
 | Doctor | GET | `/doctor/quizzes/{quiz_id}/results` |

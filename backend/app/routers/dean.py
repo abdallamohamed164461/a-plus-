@@ -552,7 +552,7 @@ def get_unread_count(
     return {"unread_count": int(count)}
 
 
-@router.patch("/inbox/{message_id}/read")
+@router.put("/inbox/{message_id}/read")
 def mark_message_read(
     message_id: str,
     user: User = Depends(require_role("super_admin")),

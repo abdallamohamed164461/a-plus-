@@ -314,8 +314,8 @@ export function handleStudentGetRatings(db, user) {
 export function handleStudentRating(db, user, body) {
   const { target_type, target_id, course_id, lecture_id, score, comment } = body ?? {};
 
-  if (!["lecture", "doctor"].includes(target_type)) {
-    return err422({ target_type: "Must be 'lecture' or 'doctor'." });
+  if (!["lecture", "doctor", "section"].includes(target_type)) {
+    return err422({ target_type: "Must be 'lecture', 'section', or 'doctor'." });
   }
   if (typeof target_id !== "string" || !target_id.trim()) {
     return err422({ target_id: "target_id is required." });
@@ -330,6 +330,7 @@ export function handleStudentRating(db, user, body) {
   const enrolledIds = studentCourseIds(db, user.id);
   let resolvedCourseId;
   let resolvedLectureId = lecture_id || null;
+  let resolvedSectionId = null;
   if (target_type === "lecture") {
     const lecture = db.lectures.find((item) => item.id === target_id);
     if (!lecture) return err404("Lecture");
@@ -338,6 +339,15 @@ export function handleStudentRating(db, user, body) {
     }
     resolvedCourseId = lecture.course_id;
     resolvedLectureId = lecture.id;
+  } else if (target_type === "section") {
+    const section = db.sections.find((item) => item.id === target_id);
+    if (!section) return err404("Section");
+    if (course_id && course_id !== section.course_id) {
+      return err422({ course_id: "course_id must match the section's course." });
+    }
+    resolvedCourseId = section.course_id;
+    resolvedLectureId = null;
+    resolvedSectionId = section.id;
   } else {
     const doctor = db.users.find((item) => item.id === target_id && item.role === "doctor");
     if (!doctor) return err404("Doctor");
@@ -363,6 +373,13 @@ export function handleStudentRating(db, user, body) {
       (r.lecture_id || null) === (resolvedLectureId || null)
     );
     if (recent) return fail(429, "You have already submitted a rating for this lecture.");
+  } else if (target_type === "section") {
+    const existing = db.ratings.find((r) =>
+      r.student_id === user.id &&
+      r.target_type === "section" &&
+      (r.section_id || r.target_id) === resolvedSectionId
+    );
+    if (existing) return fail(429, "You have already submitted a rating for this section.");
   } else {
     const existing = db.ratings.find((r) =>
       r.student_id === user.id &&
@@ -381,6 +398,7 @@ export function handleStudentRating(db, user, body) {
     target_id,
     course_id:   resolvedCourseId,
     lecture_id:  resolvedLectureId,
+    section_id:  resolvedSectionId,
     score,
     comment:     comment?.trim() || null,
     created_at:  getNow().toISOString(),

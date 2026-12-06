@@ -3,7 +3,7 @@ from datetime import date as dt_date, datetime, timedelta, timezone
 from typing import Any
 import uuid
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,7 @@ from app.models.models import (
     Quiz,
     QuizAttempt,
     Rating,
+    Section,
     Setting,
     Submission,
     User,
@@ -59,6 +60,21 @@ class CreateLectureRequest(BaseModel):
     material_url: str | None = Field(default=None, max_length=500)
 
 
+class CreateSectionRequest(BaseModel):
+    course_id: str
+    number: int = Field(..., ge=1)
+    title: str = Field(..., min_length=1, max_length=200)
+    date: dt_date
+    material_url: str | None = Field(default=None, max_length=500)
+
+
+class UpdateSectionRequest(BaseModel):
+    number: int | None = Field(default=None, ge=1)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    date: dt_date | None = None
+    material_url: str | None = Field(default=None, max_length=500)
+
+
 class UpdateLectureRequest(BaseModel):
     number: int | None = Field(default=None, ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=200)
@@ -67,7 +83,7 @@ class UpdateLectureRequest(BaseModel):
 
 
 class GradeSubmissionRequest(BaseModel):
-    doctor_final_grade: int
+    doctor_final_grade: int = Field(validation_alias=AliasChoices("final_grade", "doctor_final_grade"))
     doctor_feedback: str | None = None
     release_grade: bool = False
 
@@ -296,6 +312,9 @@ def get_course_detail(
     lectures = db.scalars(
         select(Lecture).where(Lecture.course_id == course_id).order_by(Lecture.number)
     ).all()
+    sections = db.scalars(
+        select(Section).where(Section.course_id == course_id).order_by(Section.number)
+    ).all()
     enrolled_count = (
         db.scalar(select(func.count(Enrollment.id)).where(Enrollment.course_id == course_id)) or 0
     )
@@ -318,6 +337,16 @@ def get_course_detail(
                 "material_url": lec.material_url,
             }
             for lec in lectures
+        ],
+        "sections": [
+            {
+                "id": section.id,
+                "number": section.number,
+                "title": section.title,
+                "date": _iso(section.date),
+                "material_url": section.material_url,
+            }
+            for section in sections
         ],
     }
 
@@ -499,6 +528,104 @@ def create_lecture(
     db.add(lec)
     db.commit()
     return {"id": lec.id, "course_id": lec.course_id, "number": lec.number, "title": lec.title}
+
+
+@router.post("/sections", status_code=201)
+def create_section(
+    payload: CreateSectionRequest,
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+) -> dict:
+    _require_owned_course(db, user.id, payload.course_id)
+    if not payload.title.strip():
+        raise api_error(422, "Validation failed", {"title": "Section name cannot be empty."})
+    duplicate = db.scalar(
+        select(Section.id).where(
+            Section.course_id == payload.course_id,
+            Section.number == payload.number,
+        )
+    )
+    if duplicate is not None:
+        raise api_error(422, "Validation failed", {"number": "Section number already exists in this course."})
+    duplicate_title = db.scalar(
+        select(Section.id).where(
+            Section.course_id == payload.course_id,
+            func.lower(Section.title) == payload.title.strip().lower(),
+        )
+    )
+    if duplicate_title is not None:
+        raise api_error(422, "Validation failed", {"title": "Section name already exists in this course."})
+
+    section = Section(
+        id=f"sec-{uuid.uuid4().hex[:12]}",
+        course_id=payload.course_id,
+        number=payload.number,
+        title=payload.title.strip(),
+        date=payload.date,
+        material_url=payload.material_url.strip() or None if payload.material_url else None,
+    )
+    db.add(section)
+    db.commit()
+    return {
+        "id": section.id,
+        "course_id": section.course_id,
+        "number": section.number,
+        "title": section.title,
+        "date": _iso(section.date),
+        "material_url": section.material_url,
+    }
+
+
+@router.patch("/sections/{section_id}")
+def update_section(
+    section_id: str,
+    payload: UpdateSectionRequest,
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+) -> dict:
+    section = db.get(Section, section_id)
+    if section is None:
+        raise api_error(404, "Section not found.")
+    _require_owned_course(db, user.id, section.course_id)
+
+    if payload.number is not None:
+        duplicate = db.scalar(
+            select(Section.id).where(
+                Section.course_id == section.course_id,
+                Section.number == payload.number,
+                Section.id != section_id,
+            )
+        )
+        if duplicate is not None:
+            raise api_error(422, "Validation failed", {"number": "Section number already exists in this course."})
+        section.number = payload.number
+    if payload.title is not None:
+        if not payload.title.strip():
+            raise api_error(422, "Validation failed", {"title": "Section name cannot be empty."})
+        duplicate_title = db.scalar(
+            select(Section.id).where(
+                Section.course_id == section.course_id,
+                func.lower(Section.title) == payload.title.strip().lower(),
+                Section.id != section_id,
+            )
+        )
+        if duplicate_title is not None:
+            raise api_error(422, "Validation failed", {"title": "Section name already exists in this course."})
+        section.title = payload.title.strip()
+    if "date" in payload.model_fields_set:
+        section.date = payload.date
+    if "material_url" in payload.model_fields_set:
+        section.material_url = payload.material_url.strip() or None if payload.material_url else None
+
+    db.commit()
+    return {
+        "id": section.id,
+        "course_id": section.course_id,
+        "number": section.number,
+        "title": section.title,
+        "date": _iso(section.date),
+        "material_url": section.material_url,
+    }
 
 
 @router.patch("/lectures/{lecture_id}")
@@ -1198,7 +1325,7 @@ def get_unread_count(
     return {"unread_count": int(count)}
 
 
-@router.patch("/inbox/{message_id}/read")
+@router.put("/inbox/{message_id}/read")
 def mark_message_read(
     message_id: str,
     user: User = Depends(require_role("doctor")),
@@ -1228,6 +1355,10 @@ def get_ratings(
         lecture.id: lecture
         for lecture in db.scalars(select(Lecture).where(Lecture.course_id.in_(course_ids))).all()
     } if course_ids else {}
+    section_map = {
+        section.id: section
+        for section in db.scalars(select(Section).where(Section.course_id.in_(course_ids))).all()
+    } if course_ids else {}
     ratings = db.scalars(
         select(Rating).where(
             ((Rating.target_type == "doctor") & (Rating.target_id == user.id))
@@ -1241,10 +1372,13 @@ def get_ratings(
             "comment": r.comment,
             "course_code": course_map.get(r.course_id).code if r.course_id in course_map else "",
             "lecture_id": r.target_id if r.target_type == "lecture" else r.lecture_id,
+            "section_id": r.section_id,
             "target_type": r.target_type,
             "target_title": (
                 lecture_map[r.target_id].title
                 if r.target_type == "lecture" and r.target_id in lecture_map
+                else section_map[r.section_id].title
+                if r.target_type == "section" and r.section_id in section_map
                 else "Doctor Rating"
             ),
             "date": r.created_at.strftime("%Y-%m-%d"),
@@ -1255,8 +1389,10 @@ def get_ratings(
     ]
     doctor_ratings = [r for r in ratings if r.target_type == "doctor"]
     lecture_ratings = [r for r in ratings if r.target_type == "lecture"]
+    section_ratings = [r for r in ratings if r.target_type == "section"]
     doctor_avg = round(sum(r.score for r in doctor_ratings) / len(doctor_ratings), 2) if doctor_ratings else None
     lecture_avg = round(sum(r.score for r in lecture_ratings) / len(lecture_ratings), 2) if lecture_ratings else None
+    section_avg = round(sum(r.score for r in section_ratings) / len(section_ratings), 2) if section_ratings else None
     lecture_rows = []
     for lecture in db.scalars(
         select(Lecture)
@@ -1276,6 +1412,26 @@ def get_ratings(
             "lecture_average": lecture_average,
             "lecture_count": len(lecture_rows_ratings),
         })
+    section_rows = []
+    for section in db.scalars(
+        select(Section)
+        .where(Section.course_id.in_(course_ids))
+        .order_by(Section.course_id, Section.number)
+    ).all() if course_ids else []:
+        section_rows_ratings = [r for r in section_ratings if r.section_id == section.id]
+        section_average = (
+            round(sum(r.score for r in section_rows_ratings) / len(section_rows_ratings), 2)
+            if section_rows_ratings else None
+        )
+        section_rows.append({
+            "section_id": section.id,
+            "section_number": section.number,
+            "section_title": section.title,
+            "section_date": _iso(section.date),
+            "course_code": course_map.get(section.course_id).code if section.course_id in course_map else "",
+            "section_average": section_average,
+            "section_count": len(section_rows_ratings),
+        })
     return {
         "overall_average": avg_score,
         "total_count": len(ratings),
@@ -1284,8 +1440,10 @@ def get_ratings(
         "breakdown": [
             {"metric": "Overall Doctor Rating", "score": doctor_avg},
             {"metric": "Lecture Quality", "score": lecture_avg},
+            {"metric": "Section Quality", "score": section_avg},
         ],
         "lecture_ratings": lecture_rows,
+        "section_ratings": section_rows,
         "doctor_feedbacks": [
             {
                 "score": r.score,

@@ -26,6 +26,7 @@ from app.models.models import (
     Quiz,
     QuizAttempt,
     Rating,
+    Section,
     Setting,
     Submission,
     Todo,
@@ -63,6 +64,7 @@ class CreateRatingRequest(BaseModel):
     target_id: str
     course_id: str | None = None
     lecture_id: str | None = None
+    section_id: str | None = None
     score: int
     comment: str | None = None
 
@@ -246,6 +248,9 @@ def get_course_detail(
     lectures = db.scalars(
         select(Lecture).where(Lecture.course_id == course_id).order_by(Lecture.number)
     ).all()
+    sections = db.scalars(
+        select(Section).where(Section.course_id == course_id).order_by(Section.number)
+    ).all()
 
     return {
         "id": course.id,
@@ -266,6 +271,16 @@ def get_course_detail(
                 "material_url": lec.material_url,
             }
             for lec in lectures
+        ],
+        "sections": [
+            {
+                "id": section.id,
+                "number": section.number,
+                "title": section.title,
+                "date": _iso(section.date),
+                "material_url": section.material_url,
+            }
+            for section in sections
         ],
     }
 
@@ -918,7 +933,7 @@ def get_inbox(
     ]
 
 
-@router.patch("/inbox/{message_id}/read")
+@router.put("/inbox/{message_id}/read")
 def mark_message_read(
     message_id: str,
     user: User = Depends(require_role("student")),
@@ -966,6 +981,7 @@ def get_my_ratings(
             "target_id": rating.target_id,
             "course_id": rating.course_id,
             "lecture_id": rating.lecture_id,
+            "section_id": rating.section_id,
             "score": rating.score,
             "comment": rating.comment,
             "created_at": _iso(rating.created_at),
@@ -980,8 +996,8 @@ def create_rating(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
 ) -> dict:
-    if payload.target_type not in {"lecture", "doctor"}:
-        raise api_error(422, "Validation failed", {"target_type": "Must be lecture or doctor."})
+    if payload.target_type not in {"lecture", "doctor", "section"}:
+        raise api_error(422, "Validation failed", {"target_type": "Must be lecture, section, or doctor."})
     if payload.score < 1 or payload.score > 5:
         raise api_error(422, "Validation failed", {"score": "Must be between 1 and 5."})
     if payload.lecture_id:
@@ -999,6 +1015,44 @@ def create_rating(
             raise api_error(422, "Validation failed", {"course_id": "Course does not match the lecture."})
         payload.course_id = lecture.course_id
         payload.lecture_id = lecture.id
+        payload.section_id = None
+    elif payload.target_type == "section":
+        section = db.get(Section, payload.target_id)
+        if section is None:
+            raise api_error(404, "Section not found.")
+        if payload.course_id and section.course_id != payload.course_id:
+            raise api_error(422, "Validation failed", {"course_id": "Course does not match the section."})
+        payload.course_id = section.course_id
+        payload.section_id = section.id
+        payload.lecture_id = None
+    else:
+        doctor = db.get(User, payload.target_id)
+        if doctor is None or doctor.role != "doctor":
+            raise api_error(404, "Doctor not found.")
+        doctor_course_ids = list(
+            db.scalars(select(Course.id).where(Course.doctor_id == doctor.id)).all()
+        )
+        if payload.course_id:
+            if payload.course_id not in doctor_course_ids:
+                raise api_error(403, "Forbidden: doctor does not teach this course.")
+        else:
+            enrolled_course_ids = set(_enrolled_course_ids(db, user.id))
+            matching_course_id = next(
+                (course_id for course_id in doctor_course_ids if course_id in enrolled_course_ids),
+                None,
+            )
+            if matching_course_id is None:
+                raise api_error(403, "Forbidden: not enrolled in a course taught by this doctor.")
+            payload.course_id = matching_course_id
+        if payload.lecture_id:
+            lecture = db.get(Lecture, payload.lecture_id)
+            if lecture is None or lecture.course_id != payload.course_id:
+                raise api_error(422, "Validation failed", {"lecture_id": "Lecture does not belong to this course."})
+        payload.section_id = None
+
+    if payload.course_id is None:
+        raise api_error(422, "Validation failed", {"course_id": "A course is required for this rating."})
+    _require_enrolled(db, user.id, payload.course_id)
 
     if payload.target_type == "lecture":
         existing = db.scalar(
@@ -1011,6 +1065,16 @@ def create_rating(
         )
         if existing is not None:
             raise api_error(429, "You have already submitted a rating for this lecture.")
+    elif payload.target_type == "section":
+        existing = db.scalar(
+            select(Rating).where(
+                Rating.student_id == user.id,
+                Rating.target_type == "section",
+                Rating.section_id == payload.section_id,
+            )
+        )
+        if existing is not None:
+            raise api_error(429, "You have already submitted a rating for this section.")
     else:
         existing = db.scalar(
             select(Rating).where(
@@ -1019,6 +1083,7 @@ def create_rating(
                 Rating.target_id == payload.target_id,
                 Rating.course_id == payload.course_id,
                 Rating.lecture_id.is_(None),
+                Rating.section_id.is_(None),
             )
         )
         if existing is not None:
@@ -1031,6 +1096,7 @@ def create_rating(
         target_id=payload.target_id,
         course_id=payload.course_id,
         lecture_id=payload.lecture_id,
+        section_id=payload.section_id,
         score=payload.score,
         comment=payload.comment,
         created_at=_utc_naive(),

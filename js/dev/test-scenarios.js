@@ -302,6 +302,102 @@ export const SCENARIOS = [
   },
 
   /* -------------------------------------------------------------
+     Doctor adds course sections and students can view them
+  ------------------------------------------------------------- */
+  {
+    id: "sc-doctor-course-sections",
+    title: "Doctor Adds Numbered Course Sections",
+    category: "Courses",
+    run: async () => {
+      mockDb.resetToSeed();
+      const doctorToken = "aplus-mock-usr-6";
+      const studentToken = "aplus-mock-usr-1";
+
+      const created = mockServerHandle(
+        "POST",
+        "/doctor/sections",
+        {
+          course_id: "crs-a",
+          number: 4,
+          title: "Section 4",
+          date: "2026-10-28",
+          material_url: "https://materials.example/section-4.pdf",
+        },
+        doctorToken
+      );
+      assertEqual(created.status, 201, "Doctor adds a section to an owned course");
+      assertEqual(created.data.number, 4, "Created section number is returned");
+      assertEqual(created.data.material_url, "https://materials.example/section-4.pdf", "Created section material link is returned");
+
+      const updated = mockServerHandle(
+        "PATCH",
+        `/doctor/sections/${created.data.id}`,
+        {
+          number: 5,
+          title: "Section 5",
+          date: "2026-10-29",
+          material_url: "https://materials.example/section-5.pdf",
+        },
+        doctorToken
+      );
+      assertEqual(updated.status, 200, "Doctor edits an existing section");
+      assertEqual(updated.data.number, 5, "Section number is editable");
+      assertEqual(updated.data.title, "Section 5", "Section title is editable");
+      assertEqual(updated.data.date, "2026-10-29", "Section date is editable");
+      assertEqual(updated.data.material_url, "https://materials.example/section-5.pdf", "Section material URL is editable");
+
+      const duplicateUpdate = mockServerHandle(
+        "PATCH",
+        `/doctor/sections/${created.data.id}`,
+        { number: 1 },
+        doctorToken
+      );
+      assertEqual(duplicateUpdate.status, 422, "Duplicate section numbers are rejected when editing");
+
+      const duplicate = mockServerHandle(
+        "POST",
+        "/doctor/sections",
+        { course_id: "crs-a", number: 4, title: "Section 4", date: "2026-10-28" },
+        doctorToken
+      );
+      assertEqual(duplicate.status, 422, "Duplicate section number is rejected");
+
+      const wrongOwner = mockServerHandle(
+        "POST",
+        "/doctor/sections",
+        { course_id: "crs-c", number: 1, title: "Foreign section", date: "2026-10-28" },
+        doctorToken
+      );
+      assertEqual(wrongOwner.status, 403, "Doctor cannot add sections to another doctor's course");
+
+      const doctorCourse = mockServerHandle("GET", "/doctor/courses/crs-a", null, doctorToken);
+      assertEqual(doctorCourse.data.sections.length, 4, "Doctor course detail includes created section");
+      assertEqual(doctorCourse.data.sections[3].number, 5, "Doctor course detail reflects section edits");
+      const studentCourse = mockServerHandle("GET", "/student/courses/crs-a", null, studentToken);
+      assertEqual(studentCourse.data.sections.length, 4, "Enrolled student can view course sections");
+      assertEqual(studentCourse.data.sections[3].title, "Section 5", "Student sees the updated section title");
+      assertEqual(studentCourse.data.sections[3].date, "2026-10-29", "Student sees the updated section date");
+      assertEqual(studentCourse.data.sections[3].material_url, "https://materials.example/section-5.pdf", "Student can open updated section material link");
+
+      const ratingPayload = {
+        target_type: "section",
+        target_id: created.data.id,
+        course_id: "crs-a",
+        score: 4,
+        comment: "Helpful lab session",
+      };
+      const rating = mockServerHandle("POST", "/student/ratings", ratingPayload, studentToken);
+      assertEqual(rating.status, 201, "Enrolled student can rate a section");
+      const duplicateRating = mockServerHandle("POST", "/student/ratings", ratingPayload, studentToken);
+      assertEqual(duplicateRating.status, 429, "Student cannot rate the same section twice");
+
+      const doctorRatings = mockServerHandle("GET", "/doctor/ratings", null, doctorToken);
+      const sectionRating = doctorRatings.data.section_ratings.find((row) => row.section_id === created.data.id);
+      assertEqual(sectionRating.section_count, 1, "Doctor sees an anonymous section rating aggregate");
+    },
+  },
+
+  /* -------------------------------------------------------------
      Scenario 5: Quiz Lifecycle (Creation, One Attempt, Auto-Grade)
   ------------------------------------------------------------- */
   {

@@ -14,6 +14,7 @@ import { SEED_USERS }                from "./seed/users.js";
 import { SEED_COURSES }              from "./seed/courses.js";
 import { SEED_ENROLLMENTS }          from "./seed/enrollments.js";
 import { SEED_LECTURES }             from "./seed/lectures.js";
+import { SEED_SECTIONS }             from "./seed/sections.js";
 import { SEED_ASSIGNMENTS }          from "./seed/assignments.js";
 import { SEED_SUBMISSIONS }          from "./seed/submissions.js";
 import { SEED_QUIZZES }              from "./seed/quizzes.js";
@@ -29,7 +30,7 @@ import { SEED_BROADCASTS }           from "./seed/broadcasts.js";
 /* ---------- Constants ---------- */
 
 /** Increment whenever seed shape changes to force a DB reset for old sessions. */
-const DB_VERSION = 5;
+const DB_VERSION = 8;
 
 /** localStorage key under which the entire database JSON is stored. */
 export const MOCK_DB_KEY = "aplus_mock_db";
@@ -50,6 +51,7 @@ function buildSeedSnapshot() {
     courses:              JSON.parse(JSON.stringify(SEED_COURSES)),
     enrollments:          JSON.parse(JSON.stringify(SEED_ENROLLMENTS)),
     lectures:             JSON.parse(JSON.stringify(SEED_LECTURES)),
+    sections:             JSON.parse(JSON.stringify(SEED_SECTIONS)),
     assignments:          JSON.parse(JSON.stringify(SEED_ASSIGNMENTS)),
     submissions:          JSON.parse(JSON.stringify(SEED_SUBMISSIONS)),
     quizzes:              JSON.parse(JSON.stringify(SEED_QUIZZES)),

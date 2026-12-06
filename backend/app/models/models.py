@@ -127,6 +127,24 @@ class Lecture(IdModel):
     material_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
 
+class Section(IdModel):
+    """Course section with its own title, date, and materials."""
+    __tablename__ = "sections"
+    __table_args__ = (
+        UniqueConstraint("course_id", "number", name="uq_sections_course_number"),
+        Index("ix_sections_course_id", "course_id"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
+    )
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    material_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+
+
 class Assignment(IdModel):
     """Doctor-published course assignment."""
     __tablename__ = "assignments"
@@ -344,6 +362,7 @@ class Rating(IdModel):
     """Anonymous student rating stored with private ownership for cooldown checks."""
     __tablename__ = "ratings"
     __table_args__ = (
+        UniqueConstraint("student_id", "section_id", name="uq_ratings_student_section"),
         CheckConstraint("score >= 1 AND score <= 5", name="ck_ratings_score_range"),
         Index("ix_ratings_target", "target_type", "target_id"),
         Index("ix_ratings_student_id", "student_id"),
@@ -354,7 +373,7 @@ class Rating(IdModel):
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     target_type: Mapped[str] = mapped_column(
-        Enum("lecture", "doctor", name="rating_target_type", native_enum=False, length=20),
+        Enum("lecture", "doctor", "section", name="rating_target_type", native_enum=False, length=20),
         nullable=False,
     )
     target_id: Mapped[str] = mapped_column(String(36), nullable=False)
@@ -363,6 +382,9 @@ class Rating(IdModel):
     )
     lecture_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("lectures.id", ondelete="SET NULL"), nullable=True
+    )
+    section_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("sections.id", ondelete="SET NULL"), nullable=True
     )
     score: Mapped[int] = mapped_column(Integer, nullable=False)
     comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

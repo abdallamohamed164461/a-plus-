@@ -395,6 +395,32 @@
       "material_url": null
     }
   ],
+  "sections": [
+    {
+      "id": "sec-a1",
+      "course_id": "crs-a",
+      "number": 1,
+      "title": "Section 1",
+      "date": "2026-10-25",
+      "material_url": null
+    },
+    {
+      "id": "sec-a2",
+      "course_id": "crs-a",
+      "number": 2,
+      "title": "Section 2",
+      "date": "2026-10-26",
+      "material_url": null
+    },
+    {
+      "id": "sec-a3",
+      "course_id": "crs-a",
+      "number": 3,
+      "title": "Section 3",
+      "date": "2026-10-27",
+      "material_url": null
+    }
+  ],
   "assignments": [
     {
       "id": "asg-a1",
@@ -1504,6 +1530,17 @@
     }
   ],
   "ratings": [
+    {
+      "id": "rat-sec-1",
+      "student_id": "usr-1",
+      "target_type": "section",
+      "target_id": "sec-a1",
+      "course_id": "crs-a",
+      "section_id": "sec-a1",
+      "score": 5,
+      "comment": "The lab exercises were well organized and easy to follow.",
+      "created_at": "2026-10-22T14:30:00Z"
+    },
     {
       "id": "rat-1",
       "student_id": "usr-1",

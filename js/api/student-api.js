@@ -66,7 +66,8 @@ export async function getCourses() {
  *   schedule: string,
  *   room: string,
  *   doctor_id: string,
- *   lectures: Array<{ id: string, number: number, title: string, date: string, material_url: string|null }>
+ *   lectures: Array<{ id: string, number: number, title: string, date: string, material_url: string|null }>,
+ *   sections: Array<{ id: string, number: number, title: string, date: string|null, material_url: string|null }>
  * }|null>}
  */
 export async function getCourse(id) {
@@ -367,9 +368,9 @@ export async function getUnreadCount() {
 /* ---------- 11. Ratings ---------- */
 
 /**
- * Submits a rating for a lecture or doctor.
+ * Submits a rating for a lecture, section, or doctor.
  *
- * @param {{ target_type: 'lecture'|'doctor', target_id: string, course_id?: string, lecture_id?: string|null, score: number, comment?: string }} ratingData
+ * @param {{ target_type: 'lecture'|'section'|'doctor', target_id: string, course_id?: string, lecture_id?: string|null, section_id?: string|null, score: number, comment?: string }} ratingData
  * @returns {Promise<object>}
  */
 export async function submitRating(ratingData) {
@@ -379,7 +380,7 @@ export async function submitRating(ratingData) {
   });
 }
 
-/** Retrieves the authenticated student's own submitted lecture and doctor ratings. */
+/** Retrieves the authenticated student's own submitted lecture, section, and doctor ratings. */
 export async function getStudentRatings() {
   return request("/student/ratings");
 }

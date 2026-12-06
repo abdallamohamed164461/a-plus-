@@ -3,7 +3,7 @@
  * Depends on doctor API methods and shared page components.
  */
 
-import { createDoctorLecture, getDoctorAssignments, getDoctorCourse, getDoctorCourses, getDoctorQuizzes, updateDoctorLecture } from "../api/doctor-api.js";
+import { createDoctorLecture, createDoctorSection, getDoctorAssignments, getDoctorCourse, getDoctorCourses, getDoctorQuizzes, updateDoctorLecture, updateDoctorSection } from "../api/doctor-api.js";
 import { initDoctorPage, setPageTitle } from "../core/layout.js";
 import { STRINGS } from "../config/strings.js";
 import { createEmptyState } from "../components/empty-state.js";
@@ -79,7 +79,7 @@ function renderCourseList() {
   root.append(page);
 }
 
-/** Renders the course roster summary, lectures, assignments, and quizzes. */
+/** Renders the course roster summary, sections, lectures, assignments, and quizzes. */
 function renderCourseDetail(course, assignments, quizzes) {
   root.replaceChildren();
   setPageTitle(course.title);
@@ -98,6 +98,48 @@ function renderCourseDetail(course, assignments, quizzes) {
   const summary = document.createElement("p");
   summary.textContent = `${course.enrolled_count} ${STRINGS.courses.enrolled} · ${course.credit_hours} ${STRINGS.courses.credits} · ${course.schedule} · ${course.room}`;
   overview.append(code, title, summary);
+
+  const sectionHeading = document.createElement("div");
+  sectionHeading.className = "page-heading-row";
+  const sectionTitle = document.createElement("h3");
+  sectionTitle.textContent = STRINGS.courses.sections;
+  const addSection = document.createElement("button");
+  addSection.className = "btn btn-primary";
+  addSection.type = "button";
+  addSection.textContent = STRINGS.courses.newSection;
+  addSection.addEventListener("click", () => openSectionDialog(course));
+  sectionHeading.append(sectionTitle, addSection);
+  const sectionList = document.createElement("div");
+  sectionList.className = "card-list";
+  if (!course.sections.length) sectionList.append(createEmptyState(STRINGS.courses.noSections));
+  course.sections.forEach((section) => {
+    const card = document.createElement("article");
+    card.className = "card course-work-row";
+    const heading = document.createElement("h4");
+    heading.textContent = `${section.number}. ${section.title || `Section ${section.number}`}`;
+    const date = document.createElement("time");
+    if (section.date) {
+      date.dateTime = section.date;
+      date.textContent = formatDate(section.date).absolute;
+    } else {
+      date.textContent = STRINGS.shared.noItems;
+    }
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "btn btn-secondary";
+    edit.textContent = STRINGS.courses.editSection;
+    edit.addEventListener("click", () => openSectionDialog(course, section));
+    card.append(heading, date, edit);
+    if (section.material_url) {
+      const material = document.createElement("a");
+      material.href = section.material_url;
+      material.target = "_blank";
+      material.rel = "noopener noreferrer";
+      material.textContent = STRINGS.courses.material;
+      card.append(material);
+    }
+    sectionList.append(card);
+  });
 
   const lectureHeading = document.createElement("div");
   lectureHeading.className = "page-heading-row";
@@ -176,8 +218,86 @@ function renderCourseDetail(course, assignments, quizzes) {
     card.append(name, summary, link);
     quizList.append(card);
   });
-  page.append(back, overview, lectureHeading, lectureList, assignmentHeading, assignmentList, quizHeading, quizList);
+  page.append(back, overview, sectionHeading, sectionList, lectureHeading, lectureList, assignmentHeading, assignmentList, quizHeading, quizList);
   root.append(page);
+}
+
+/** Opens a native dialog for adding a numbered section to a course. */
+function openSectionDialog(course, section = null) {
+  const previouslyFocused = document.activeElement;
+  const dialog = document.createElement("dialog");
+  dialog.className = "confirm-dialog";
+  const form = document.createElement("form");
+  form.className = "page-stack";
+  const heading = document.createElement("h2");
+  heading.textContent = section ? STRINGS.courses.editSection : STRINGS.courses.newSection;
+  const numberField = createFormField({ label: STRINGS.courses.sectionNumber, name: "number", type: "number", required: true });
+  numberField.querySelector("input").min = "1";
+  numberField.querySelector("input").step = "1";
+  const titleField = createFormField({ label: STRINGS.courses.sectionTitle, name: "title", required: true });
+  const dateField = createFormField({ label: STRINGS.courses.sectionDate, name: "date", type: "date", required: true });
+  const materialField = createFormField({ label: STRINGS.courses.materialUrl, name: "material_url", type: "url" });
+  const message = document.createElement("p");
+  message.className = "form-message";
+  message.hidden = true;
+  const actions = document.createElement("div");
+  actions.className = "dialog-actions";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "btn btn-secondary";
+  cancel.textContent = STRINGS.dialog.cancel;
+  cancel.addEventListener("click", () => dialog.close());
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "btn btn-primary";
+  save.textContent = section ? STRINGS.courses.saveSection : STRINGS.courses.newSection;
+  actions.append(cancel, save);
+  form.append(heading, numberField, titleField, dateField, materialField, message, actions);
+  dialog.append(form);
+  document.body.append(dialog);
+  if (section) {
+    numberField.querySelector("input").value = String(section.number);
+    titleField.querySelector("input").value = section.title || `Section ${section.number}`;
+    dateField.querySelector("input").value = section.date || todayDate();
+    materialField.querySelector("input").value = section.material_url || "";
+  } else {
+    const nextNumber = Math.max(0, ...course.sections.map((entry) => entry.number)) + 1;
+    numberField.querySelector("input").value = String(nextNumber);
+    dateField.querySelector("input").value = todayDate();
+  }
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
+  }, { once: true });
+  dialog.showModal();
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const payload = {
+      course_id: course.id,
+      number: Number(values.get("number")),
+      title: String(values.get("title") || "").trim(),
+      date: String(values.get("date") || ""),
+      material_url: String(values.get("material_url") || "").trim(),
+    };
+    save.disabled = true;
+    try {
+      if (section) await updateDoctorSection(section.id, payload);
+      else await createDoctorSection(payload);
+      showToast(STRINGS.courses.sectionSaved, { kind: "success" });
+      dialog.close();
+      await loadCourses();
+    } catch (error) {
+      showFieldErrors(form, error, message);
+      save.disabled = false;
+    }
+  });
 }
 
 /** Opens a native dialog for creating or updating one course lecture. */

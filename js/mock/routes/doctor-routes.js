@@ -18,6 +18,8 @@ export function getRoutes() {
     ["PATCH", /^\/doctor\/assignments\/([^/]+)$/, (db,u,p,b) => academic.handleDoctorUpdateAssignment(db,u,p[1],b), ["doctor"]],
     ["POST", /^\/doctor\/lectures$/, (db,u,_p,b) => academic.handleDoctorCreateLecture(db,u,b), ["doctor"]],
     ["PATCH", /^\/doctor\/lectures\/([^/]+)$/, (db,u,p,b) => academic.handleDoctorUpdateLecture(db,u,p[1],b), ["doctor"]],
+    ["POST", /^\/doctor\/sections$/, (db,u,_p,b) => academic.handleDoctorCreateSection(db,u,b), ["doctor"]],
+    ["PATCH", /^\/doctor\/sections\/([^/]+)$/, (db,u,p,b) => academic.handleDoctorUpdateSection(db,u,p[1],b), ["doctor"]],
     ["POST", /^\/doctor\/submissions\/([^/]+)\/grade$/, (db,u,p,b) => academic.handleDoctorGradeSubmission(db,u,p[1],b), ["doctor"]],
     ["GET", /^\/doctor\/quizzes\/([^/]+)\/results$/, (db,u,p) => academic.handleDoctorQuizResults(db,u,p[1]), ["doctor"]],
     ["GET", /^\/doctor\/quizzes$/, (db,u,_p,_b,q) => academic.handleDoctorQuizzes(db,u,q), ["doctor"]],
