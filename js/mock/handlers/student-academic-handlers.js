@@ -132,6 +132,16 @@ export function formatCourseForStudent(db, course, includeLectures = false) {
         date: lecture.date,
         material_url: lecture.material_url,
       }));
+    formatted.sections = db.sections
+      .filter((section) => section.course_id === course.id)
+      .sort((a, b) => a.number - b.number)
+      .map((section) => ({
+        id: section.id,
+        number: section.number,
+        title: section.title,
+        date: section.date ?? null,
+        material_url: section.material_url ?? null,
+      }));
   }
   return formatted;
 }

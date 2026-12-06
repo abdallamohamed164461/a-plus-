@@ -121,6 +121,42 @@ function renderCourseDetail(course, assignments, quizzes, attendance, myRatings 
     : STRINGS.shared.noItems;
   overview.append(code, title, doctor, details, ring, attendanceDescription);
 
+  const sectionHeading = document.createElement("h3");
+  sectionHeading.textContent = STRINGS.courses.sections;
+  const sectionList = document.createElement("div");
+  sectionList.className = "card-list";
+  if (!course.sections.length) sectionList.append(createEmptyState(STRINGS.courses.noSections));
+  course.sections.forEach((section) => {
+    const card = document.createElement("article");
+    card.className = "card course-work-row";
+    const name = document.createElement("h4");
+    name.textContent = `${section.number}. ${section.title || `Section ${section.number}`}`;
+    const date = document.createElement("time");
+    if (section.date) {
+      date.dateTime = section.date;
+      date.textContent = formatDate(section.date).absolute;
+    } else {
+      date.textContent = STRINGS.shared.noItems;
+    }
+    const sectionRating = myRatings.find((rating) =>
+      rating.target_type === "section" &&
+      rating.target_id === section.id &&
+      rating.course_id === course.id
+    );
+    card.append(name, date, sectionRating
+      ? createSavedRating("Your section rating", sectionRating)
+      : createRatingForm("section", section.id, course.id, STRINGS.courses.rateSection));
+    if (section.material_url) {
+      const material = document.createElement("a");
+      material.href = section.material_url;
+      material.target = "_blank";
+      material.rel = "noopener noreferrer";
+      material.textContent = STRINGS.courses.material;
+      card.append(material);
+    }
+    sectionList.append(card);
+  });
+
   const lectureSection = document.createElement("section");
   lectureSection.className = "page-stack";
   const lectureHeading = document.createElement("h3");
@@ -204,7 +240,7 @@ function renderCourseDetail(course, assignments, quizzes, attendance, myRatings 
     line.append(label, status, link);
     quizList.append(line);
   });
-  page.append(back, overview, lectureSection, assignmentsHeading, assignmentList, quizzesHeading, quizList);
+  page.append(back, overview, sectionHeading, sectionList, lectureSection, assignmentsHeading, assignmentList, quizzesHeading, quizList);
   const doctorRating = myRatings.find((rating) =>
     rating.target_type === "doctor" &&
     rating.target_id === course.doctor_id &&

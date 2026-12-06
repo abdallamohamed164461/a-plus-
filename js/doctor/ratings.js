@@ -133,6 +133,45 @@ function renderRatings() {
       lectureList.append(details);
     });
   }
+  const sectionHeading = document.createElement("h3");
+  sectionHeading.textContent = STRINGS.ratings.sections;
+  const sectionRatings = ratings.section_ratings || [];
+  const visibleSectionRatings = sectionRatings.filter((entry) =>
+    !selectedCourse || entry.course_code === selectedCourse
+  );
+  const sectionList = document.createElement("div");
+  sectionList.className = "card-list";
+  if (!visibleSectionRatings.length) {
+    sectionList.append(createEmptyState(STRINGS.ratings.noSectionRatings));
+  } else {
+    visibleSectionRatings.forEach((entry) => {
+      const details = document.createElement("details");
+      details.className = "card rating-comment";
+      const summaryRow = document.createElement("summary");
+      summaryRow.className = "assignment-card__header";
+      const title = document.createElement("h4");
+      title.textContent = `${entry.course_code} — Section ${entry.section_number}${entry.section_title ? ` — ${entry.section_title}` : ""}`;
+      const averages = document.createElement("span");
+      averages.className = "tabular-nums";
+      averages.textContent = `Section ${entry.section_average ?? "-"} / 5 (${entry.section_count})`;
+      summaryRow.append(title, averages);
+      details.append(summaryRow);
+
+      const feedback = document.createElement("div");
+      feedback.className = "card-list";
+      const comments = ratings.anonymous_comments.filter((comment) =>
+        comment.target_type === "section" &&
+        comment.section_id === entry.section_id
+      );
+      if (!comments.length) {
+        feedback.append(createEmptyState(STRINGS.ratings.noComments));
+      } else {
+        comments.forEach((comment) => feedback.append(createComment(comment)));
+      }
+      details.append(feedback);
+      sectionList.append(details);
+    });
+  }
   const doctorFeedbackHeading = document.createElement("h3");
   doctorFeedbackHeading.textContent = "Doctor Feedbacks";
   const doctorFeedbackList = document.createElement("div");
@@ -146,7 +185,7 @@ function renderRatings() {
   } else {
     doctorFeedback.forEach((comment) => doctorFeedbackList.append(createComment(comment)));
   }
-  page.append(heading, summary, breakdown, lectureHeading, filter, lectureList, doctorFeedbackHeading, doctorFeedbackList);
+  page.append(heading, summary, breakdown, lectureHeading, filter, lectureList, sectionHeading, sectionList, doctorFeedbackHeading, doctorFeedbackList);
   root.append(page);
 }
 
@@ -155,7 +194,9 @@ function createComment(comment) {
   const card = document.createElement("article");
   card.className = "card rating-comment";
   const heading = document.createElement("h4");
-  const feedbackType = comment.target_type === "lecture" ? "Lecture feedback" : "Doctor feedback";
+  const feedbackType = comment.target_type === "lecture"
+    ? "Lecture feedback"
+    : comment.target_type === "section" ? "Section feedback" : "Doctor feedback";
   heading.textContent = `${comment.course_code} · ${feedbackType}`;
   const score = document.createElement("p");
   score.textContent = `${STRINGS.ratings.score}: ${comment.score} / 5`;

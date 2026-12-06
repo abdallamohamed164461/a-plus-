@@ -57,7 +57,8 @@ export async function getDoctorCourses() {
  *   id: string, code: string, title: string, department: string, credit_hours: number,
  *   enrolled_count: number, lectures_count: number, completed_lectures: number,
  *   schedule: string, room: string,
- *   lectures: Array<{ id: string, number: number, title: string, date: string, material_url: string|null }>
+ *   lectures: Array<{ id: string, number: number, title: string, date: string, material_url: string|null }>,
+ *   sections: Array<{ id: string, number: number, title: string, date: string|null, material_url: string|null }>
  * }>}
  */
 export async function getDoctorCourse(id) {
@@ -150,6 +151,22 @@ export async function createDoctorLecture(lectureData) {
   return request("/doctor/lectures", {
     method: "POST",
     body: lectureData,
+  });
+}
+
+/** Adds a numbered section with a title, date, and optional course material URL. */
+export async function createDoctorSection(sectionData) {
+  return request("/doctor/sections", {
+    method: "POST",
+    body: sectionData,
+  });
+}
+
+/** Updates editable metadata for a course section owned by the authenticated doctor. */
+export async function updateDoctorSection(sectionId, sectionData) {
+  return request(`/doctor/sections/${encodeURIComponent(sectionId)}`, {
+    method: "PATCH",
+    body: sectionData,
   });
 }
 
@@ -375,6 +392,7 @@ export async function sendDoctorMessage(messageData) {
  *   overall_score: number|null,
  *   total_evaluations: number,
  *   breakdown: Array<{ metric: string, score: number|null }>,
+ *   section_ratings: Array<{ section_id: string, section_number: number, section_title: string, section_date: string|null, course_code: string, section_average: number|null, section_count: number }>,
  *   anonymous_comments: Array<{ course_code: string, target_type: string, target_title: string, date: string, score: number, comment: string }>
  * }>}
  */

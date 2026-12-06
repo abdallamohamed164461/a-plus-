@@ -15,6 +15,7 @@ erDiagram
     departments ||--o{ users : "employs / enrolls"
     departments ||--o{ courses : "offers"
     users ||--o{ courses : "teaches (doctor)"
+    courses ||--o{ sections : "contains"
     users ||--o{ enrollments : "enrolled in (student)"
     courses ||--o{ enrollments : "has"
     courses ||--o{ lectures : "contains"
@@ -70,6 +71,16 @@ Offered curriculum units.
 * `schedule` NVARCHAR(100) NULL
 * `room` NVARCHAR(50) NULL
 * `total_lectures` INT NOT NULL DEFAULT 12
+
+#### `sections`
+Course sections, created by the assigned doctor.
+* `id` VARCHAR(36) PRIMARY KEY
+* `course_id` VARCHAR(36) NOT NULL REFERENCES `courses(id)` ON DELETE CASCADE
+* `number` INT NOT NULL
+* `title` NVARCHAR(200) NOT NULL
+* `date` DATE NULL
+* `material_url` NVARCHAR(500) NULL
+* **Constraint:** UNIQUE(`course_id`, `number`)
 
 ### 2.4 `enrollments`
 Student course registrations.
@@ -152,15 +163,18 @@ Gamification audit log; resets monthly.
 * `created_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
 ### 2.12 `ratings`
-Student anonymous evaluation of lectures and doctors.
+Student anonymous evaluation of lectures, course sections, and doctors.
 * `id` VARCHAR(36) PRIMARY KEY
 * `student_id` VARCHAR(36) NOT NULL REFERENCES `users(id)` -- Kept private in DB, never exposed to doctor
-* `target_type` VARCHAR(20) NOT NULL CHECK (`target_type` IN ('lecture', 'doctor'))
+* `target_type` VARCHAR(20) NOT NULL CHECK (`target_type` IN ('lecture', 'section', 'doctor'))
 * `target_id` VARCHAR(36) NOT NULL
 * `course_id` VARCHAR(36) NULL REFERENCES `courses(id)`
+* `lecture_id` VARCHAR(36) NULL REFERENCES `lectures(id)`
+* `section_id` VARCHAR(36) NULL REFERENCES `sections(id)`
 * `score` INT NOT NULL CHECK (`score` BETWEEN 1 AND 5)
 * `comment` NVARCHAR(MAX) NULL
 * `created_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+* **Constraint:** UNIQUE(`student_id`, `section_id`)
 
 ### 2.13 `todos`
 Private student tasks.

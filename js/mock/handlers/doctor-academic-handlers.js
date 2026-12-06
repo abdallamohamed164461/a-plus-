@@ -116,6 +116,16 @@ export function formatCourseForDoctor(db, course, includeLectures = false) {
         date: lecture.date,
         material_url: lecture.material_url,
       }));
+    formatted.sections = db.sections
+      .filter((section) => section.course_id === course.id)
+      .sort((a, b) => a.number - b.number)
+      .map((section) => ({
+        id: section.id,
+        number: section.number,
+        title: section.title,
+        date: section.date ?? null,
+        material_url: section.material_url ?? null,
+      }));
   }
   return formatted;
 }
@@ -200,6 +210,92 @@ export function handleDoctorCreateLecture(db, user, body) {
   db.lectures.push(lec);
   mockDb.save(db);
   return ok(lec, 201);
+}
+
+/** POST /doctor/sections — adds a numbered section to a course owned by the doctor. */
+export function handleDoctorCreateSection(db, user, body) {
+  const number = Number(body?.number);
+  if (!body?.course_id) return err422({ course_id: "course_id is required." });
+  if (!Number.isInteger(number) || number < 1) return err422({ number: "Section number must be a positive integer." });
+  if (typeof body.title !== "string" || !body.title.trim() || body.title.length > 200) {
+    return err422({ title: "Section title is required and must be at most 200 characters." });
+  }
+  if (!isValidDateOnly(body.date)) return err422({ date: "A valid YYYY-MM-DD date is required." });
+  if (!doctorOwnsCourse(db, user.id, body.course_id)) return err403();
+  if (db.sections.some((section) => section.course_id === body.course_id && section.number === number)) {
+    return err422({ number: "Section number already exists in this course." });
+  }
+  if (db.sections.some((section) =>
+    section.course_id === body.course_id &&
+    typeof section.title === "string" &&
+    section.title.trim().toLowerCase() === body.title.trim().toLowerCase()
+  )) {
+    return err422({ title: "Section name already exists in this course." });
+  }
+  if (body.material_url != null &&
+      (typeof body.material_url !== "string" || body.material_url.length > 500)) {
+    return err422({ material_url: "Material URL must be a string of at most 500 characters." });
+  }
+
+  const section = {
+    id: generateId("sec"),
+    course_id: body.course_id,
+    number,
+    title: body.title.trim(),
+    date: body.date,
+    material_url: body.material_url?.trim() || null,
+  };
+  db.sections.push(section);
+  mockDb.save(db);
+  return ok(section, 201);
+}
+
+/** Updates metadata for a section that belongs to the authenticated doctor. */
+export function handleDoctorUpdateSection(db, user, sectionId, body) {
+  const section = db.sections.find((item) => item.id === sectionId);
+  if (!section) return err404("Section");
+  if (!doctorOwnsCourse(db, user.id, section.course_id)) return err403();
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return err422({ body: "A section update is required." });
+  }
+  if (body?.number !== undefined) {
+    const number = Number(body.number);
+    if (!Number.isInteger(number) || number < 1) {
+      return err422({ number: "Section number must be a positive integer." });
+    }
+    if (db.sections.some((item) =>
+      item.id !== sectionId &&
+      item.course_id === section.course_id &&
+      item.number === number
+    )) {
+      return err422({ number: "Section number already exists in this course." });
+    }
+  }
+  if (body?.title != null &&
+      (typeof body.title !== "string" || !body.title.trim() || body.title.length > 200)) {
+    return err422({ title: "Section title is required and must be at most 200 characters." });
+  }
+  if (body?.title != null && db.sections.some((item) =>
+    item.id !== sectionId &&
+    item.course_id === section.course_id &&
+    typeof item.title === "string" &&
+    item.title.trim().toLowerCase() === body.title.trim().toLowerCase()
+  )) {
+    return err422({ title: "Section name already exists in this course." });
+  }
+  if (body?.date !== undefined && body.date !== null && !isValidDateOnly(body.date)) {
+    return err422({ date: "A valid YYYY-MM-DD date is required." });
+  }
+  if (body?.material_url != null &&
+      (typeof body.material_url !== "string" || body.material_url.length > 500)) {
+    return err422({ material_url: "Material URL must be a string of at most 500 characters." });
+  }
+  if (body.number !== undefined) section.number = Number(body.number);
+  if (body.title != null) section.title = body.title.trim();
+  if (body.date !== undefined) section.date = body.date;
+  if (body.material_url !== undefined) section.material_url = body.material_url?.trim() || null;
+  mockDb.save(db);
+  return ok(section);
 }
 
 /** Updates metadata for a lecture that belongs to the authenticated doctor. */

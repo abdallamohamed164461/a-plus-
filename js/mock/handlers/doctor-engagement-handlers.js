@@ -408,8 +408,13 @@ export function handleDoctorRatings(db, user) {
   const lectureRatings = db.ratings.filter(
     (r) => r.target_type === "lecture" && myLectureIds.includes(r.target_id)
   );
+  const mySections = db.sections.filter((section) => myCourseIds.includes(section.course_id));
+  const mySectionIds = mySections.map((section) => section.id);
+  const sectionRatings = db.ratings.filter(
+    (r) => r.target_type === "section" && mySectionIds.includes(r.section_id || r.target_id)
+  );
 
-  const allRatings = [...doctorRatings, ...lectureRatings];
+  const allRatings = [...doctorRatings, ...lectureRatings, ...sectionRatings];
   const overall = allRatings.length > 0
     ? Math.round((allRatings.reduce((s, r) => s + r.score, 0) / allRatings.length) * 100) / 100
     : null;
@@ -420,6 +425,9 @@ export function handleDoctorRatings(db, user) {
     : null;
   const lectureAvg = lectureRatings.length > 0
     ? Math.round((lectureRatings.reduce((s, r) => s + r.score, 0) / lectureRatings.length) * 100) / 100
+    : null;
+  const sectionAvg = sectionRatings.length > 0
+    ? Math.round((sectionRatings.reduce((s, r) => s + r.score, 0) / sectionRatings.length) * 100) / 100
     : null;
   const lectureRatingsByLecture = db.lectures
     .filter((lecture) => myCourseIds.includes(lecture.course_id))
@@ -438,6 +446,25 @@ export function handleDoctorRatings(db, user) {
         lecture_count: lectureRows.length,
       };
     });
+  const sectionRatingsBySection = mySections
+    .sort((a, b) => a.course_id.localeCompare(b.course_id) || a.number - b.number)
+    .map((section) => {
+      const sectionRows = sectionRatings.filter(
+        (rating) => (rating.section_id || rating.target_id) === section.id
+      );
+      const sectionAverage = sectionRows.length
+        ? Math.round((sectionRows.reduce((sum, rating) => sum + rating.score, 0) / sectionRows.length) * 100) / 100
+        : null;
+      return {
+        section_id: section.id,
+        section_number: section.number,
+        section_title: section.title,
+        section_date: section.date ?? null,
+        course_code: db.courses.find((course) => course.id === section.course_id)?.code ?? "",
+        section_average: sectionAverage,
+        section_count: sectionRows.length,
+      };
+    });
 
   return ok({
     overall_score:       overall,
@@ -445,8 +472,10 @@ export function handleDoctorRatings(db, user) {
     breakdown: [
       { metric: "Overall Doctor Rating",  score: doctorAvg  },
       { metric: "Lecture Quality",         score: lectureAvg },
+      { metric: "Section Quality",         score: sectionAvg },
     ],
     lecture_ratings: lectureRatingsByLecture,
+    section_ratings: sectionRatingsBySection,
     // Comments returned WITHOUT student_id (anonymity enforced here)
     anonymous_comments: allRatings
       .filter((r) => r.comment)
@@ -460,8 +489,13 @@ export function handleDoctorRatings(db, user) {
           lecture_id: r.target_type === "lecture"
             ? r.target_id
             : (r.lecture_id ?? null),
+          section_id: r.target_type === "section" ? (r.section_id || r.target_id) : null,
           target_type:  r.target_type,
-          target_title: lec?.title ?? (r.target_type === "doctor" ? "Doctor Rating" : ""),
+          target_title: lec?.title ?? (
+            r.target_type === "section"
+              ? db.sections.find((section) => section.id === (r.section_id || r.target_id))?.title ?? ""
+              : r.target_type === "doctor" ? "Doctor Rating" : ""
+          ),
           date:         r.created_at.slice(0, 10),
           score:        r.score,
           comment:      r.comment,

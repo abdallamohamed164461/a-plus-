@@ -509,4 +509,15 @@ export const SEED_RATINGS = [
     comment: "The JWT and OAuth flow diagrams made the security concepts much clearer.",
     created_at: "2026-10-21T14:30:00Z",
   },
+  {
+    id: "rat-sec-1",
+    student_id: "usr-1",
+    target_type: "section",
+    target_id: "sec-a1",
+    section_id: "sec-a1",
+    course_id: "crs-a",
+    score: 5,
+    comment: "The lab exercises were well organized and easy to follow.",
+    created_at: "2026-10-22T14:30:00Z",
+  },
 ];

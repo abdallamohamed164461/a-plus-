@@ -103,7 +103,7 @@ def test_student_todos_crud_and_isolation() -> None:
 
 
 def test_student_inbox_and_rating_cooldown() -> None:
-    headers = _student_headers("usr-1")
+    headers = _student_headers("usr-2")
     unread = client.get("/student/inbox/unread-count", headers=headers)
     assert unread.status_code == 200
 
@@ -113,13 +113,43 @@ def test_student_inbox_and_rating_cooldown() -> None:
     r1 = client.post(
         "/student/ratings",
         headers=headers,
-        json={"target_type": "doctor", "target_id": "usr-6", "course_id": "crs-a", "score": 5, "comment": "Great"},
+        json={"target_type": "doctor", "target_id": "usr-6", "course_id": "crs-b", "score": 5, "comment": "Great"},
     )
     assert r1.status_code == 201
 
     r2 = client.post(
         "/student/ratings",
         headers=headers,
-        json={"target_type": "doctor", "target_id": "usr-6", "course_id": "crs-a", "score": 4},
+        json={"target_type": "doctor", "target_id": "usr-6", "course_id": "crs-b", "score": 4},
     )
     assert r2.status_code == 429
+
+
+def test_student_can_rate_an_enrolled_section_once() -> None:
+    headers = _student_headers("usr-1")
+    payload = {
+        "target_type": "section",
+        "target_id": "sec-a2",
+        "course_id": "crs-a",
+        "score": 4,
+        "comment": "Helpful section session",
+    }
+
+    created = client.post("/student/ratings", headers=headers, json=payload)
+    assert created.status_code == 201
+
+    ratings = client.get("/student/ratings", headers=headers)
+    assert ratings.status_code == 200
+    saved_rating = next(rating for rating in ratings.json() if rating["target_id"] == "sec-a2")
+    assert saved_rating["section_id"] == "sec-a2"
+    assert saved_rating["target_type"] == "section"
+
+    duplicate = client.post("/student/ratings", headers=headers, json=payload)
+    assert duplicate.status_code == 429
+
+    not_enrolled = client.post(
+        "/student/ratings",
+        headers=_student_headers("usr-13", "dept-2"),
+        json=payload,
+    )
+    assert not_enrolled.status_code == 403
