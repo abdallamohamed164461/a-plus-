@@ -1,8 +1,11 @@
 """Doctor domain FastAPI router matching docs/api-contract.md."""
+import base64
 from datetime import date as dt_date, datetime, timedelta, timezone
+import os
 from typing import Any
 import uuid
-from fastapi import APIRouter, Depends, Query
+import httpx
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -85,7 +88,7 @@ class UpdateLectureRequest(BaseModel):
 class GradeSubmissionRequest(BaseModel):
     doctor_final_grade: int = Field(validation_alias=AliasChoices("final_grade", "doctor_final_grade"))
     doctor_feedback: str | None = None
-    release_grade: bool = False
+    release_grade: bool = True
 
 
 class CreateQuizRequest(BaseModel):
@@ -726,6 +729,46 @@ def release_submission_grade(
     sub.grade_released = True
     db.commit()
     return {"id": sub.id, "grade_released": True}
+
+
+@router.post("/quizzes/generate-ai")
+async def generate_quiz_with_ai(
+    file: UploadFile = File(...),
+    num_questions: int = Form(5),
+    easy_pct: int = Form(30),
+    medium_pct: int = Form(50),
+    hard_pct: int = Form(20),
+    lecture_name: str = Form("Lecture"),
+    user: User = Depends(require_role("doctor")),
+) -> dict:
+    n8n_url = os.getenv("N8N_QUIZ_WEBHOOK_URL", "").strip()
+    if not n8n_url:
+        raise api_error(503, "AI Quiz Generator webhook (N8N_QUIZ_WEBHOOK_URL) is not configured.")
+    pdf_bytes = await file.read()
+    if not pdf_bytes:
+        raise api_error(422, "Validation failed", {"file": "Uploaded PDF is empty."})
+    pdf_b64 = base64.b64encode(pdf_bytes).decode("ascii")
+    try:
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            resp = await client.post(
+                n8n_url,
+                json={
+                    "lecture_name": lecture_name,
+                    "file_name": file.filename or "lecture.pdf",
+                    "num_questions": num_questions,
+                    "easy_pct": easy_pct,
+                    "medium_pct": medium_pct,
+                    "hard_pct": hard_pct,
+                    "question_types": ["mcq"],
+                    "pdf_base64": pdf_b64,
+                },
+            )
+    except Exception as exc:
+        raise api_error(502, f"Could not reach AI Quiz Generator: {exc}")
+    if resp.status_code != 200:
+        raise api_error(502, "AI Quiz Generator failed to produce questions.")
+    data = resp.json()
+    return {"questions": data.get("questions", [])}
 
 
 @router.get("/quizzes")

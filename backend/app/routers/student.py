@@ -308,10 +308,18 @@ def get_assignments(
         ).all()
     }
 
+    current_time = _utc_naive()
     items = []
     for a in assignments:
         sub = submissions.get(a.id)
         course = courses.get(a.course_id)
+        if sub is not None:
+            status = "graded" if (sub.grade_released and sub.doctor_final_grade is not None) else "submitted"
+        elif a.due_date < current_time:
+            status = "missed"
+        else:
+            status = "pending"
+        final_grade = sub.doctor_final_grade if (sub and sub.grade_released) else None
         items.append(
             {
                 "id": a.id,
@@ -322,9 +330,11 @@ def get_assignments(
                 "description": a.description,
                 "due_date": _iso(a.due_date),
                 "max_grade": a.max_grade,
+                "status": status,
                 "submitted": sub is not None,
                 "grade_released": bool(sub.grade_released) if sub else False,
-                "doctor_final_grade": sub.doctor_final_grade if (sub and sub.grade_released) else None,
+                "final_grade": final_grade,
+                "doctor_final_grade": final_grade,
             }
         )
     return items
@@ -349,6 +359,14 @@ def get_assignment_detail(
         )
     )
 
+    current_time = _utc_naive()
+    if sub is not None:
+        status = "graded" if (sub.grade_released and sub.doctor_final_grade is not None) else "submitted"
+    elif assignment.due_date < current_time:
+        status = "missed"
+    else:
+        status = "pending"
+
     return {
         "id": assignment.id,
         "course_id": assignment.course_id,
@@ -358,6 +376,15 @@ def get_assignment_detail(
         "description": assignment.description,
         "due_date": _iso(assignment.due_date),
         "max_grade": assignment.max_grade,
+        "status": status,
+        "submitted_at": _iso(sub.submitted_at) if sub else None,
+        "content": sub.content if sub else None,
+        "is_late": sub.is_late if sub else None,
+        "ai_feedback": sub.ai_feedback if sub else None,
+        "grade_released": bool(sub.grade_released) if sub else False,
+        "final_grade": sub.doctor_final_grade if (sub and sub.grade_released) else None,
+        "doctor_feedback": sub.doctor_feedback if (sub and sub.grade_released) else None,
+        "graded_at": _iso(sub.graded_at) if (sub and sub.grade_released) else None,
         "submission": (
             {
                 "id": sub.id,
@@ -408,28 +435,42 @@ def submit_assignment(
 
     n8n_url = os.getenv("N8N_WEBHOOK_URL", "").strip()
     if n8n_url:
+        headers = {}
+        hdr_name = os.getenv("N8N_WEBHOOK_HEADER_NAME", "").strip()
+        hdr_val = os.getenv("N8N_WEBHOOK_HEADER_VALUE", "").strip()
+        if hdr_name and hdr_val:
+            headers[hdr_name] = hdr_val
         try:
             resp = httpx.post(
                 n8n_url,
+                headers=headers,
                 json={
-                    "assignment_id": assignment.id,
                     "submission_id": sub_id,
-                    "assignment_title": assignment.title,
-                    "assignment_description": assignment.description,
-                    "reference_solution": assignment.reference_solution,
-                    "grading_criteria": assignment.grading_criteria or [],
-                    "max_grade": assignment.max_grade,
+                    "assignment": {
+                        "title": assignment.title,
+                        "description": assignment.description,
+                    },
+                    "reference_solution": assignment.reference_solution or "",
+                    "criteria": assignment.grading_criteria or [],
                     "student_answer": payload.content.strip(),
+                    "language": "auto",
                 },
-                timeout=15.0,
+                timeout=120.0,
             )
             if resp.status_code == 200:
                 ai_data = resp.json()
-                ai_feedback = str(ai_data.get("student_feedback") or ai_feedback)
-                if ai_data.get("suggested_score") is not None:
-                    ai_score = Decimal(str(ai_data["suggested_score"]))
-                ai_criteria = ai_data.get("criteria")
-                ai_rationale = ai_data.get("doctor_rationale")
+                student_part = ai_data.get("student") if isinstance(ai_data.get("student"), dict) else {}
+                doctor_part = ai_data.get("doctor") if isinstance(ai_data.get("doctor"), dict) else {}
+                ai_feedback = str(
+                    student_part.get("feedback")
+                    or ai_data.get("student_feedback")
+                    or ai_feedback
+                )
+                suggested = doctor_part.get("suggested_score", ai_data.get("suggested_score"))
+                if suggested is not None:
+                    ai_score = Decimal(str(suggested))
+                ai_criteria = doctor_part.get("criteria", ai_data.get("criteria"))
+                ai_rationale = doctor_part.get("rationale", ai_data.get("doctor_rationale"))
         except Exception:
             pass
 

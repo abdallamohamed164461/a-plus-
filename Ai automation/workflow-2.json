@@ -1,0 +1,219 @@
+{
+  "name": "A Plus - Workflow 2: Build Quiz with AI",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-quiz",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w2-webhook-1",
+      "name": "Webhook: Generate Quiz",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        120,
+        360
+      ],
+      "webhookId": "aplus-generate-quiz"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body && typeof input.body === 'object' ? input.body : input;\nconst pdfBase64 = String(body.pdf_base64 || '').trim();\nif (!pdfBase64) {\n  throw new Error('pdf_base64 is required');\n}\nconst n = Math.min(30, Math.max(1, parseInt(body.num_questions || 5, 10) || 5));\nconst easy = Number(body.easy_pct ?? 30);\nconst medium = Number(body.medium_pct ?? 50);\nconst hard = Number(body.hard_pct ?? 20);\nconst types = Array.isArray(body.question_types) && body.question_types.length ? body.question_types : ['mcq'];\nconst lectureName = String(body.lecture_name || 'Lecture').trim();\nconst fileName = String(body.file_name || 'lecture.pdf').trim();\n\nconst PROMPT = 'Transcribe this PDF in full, page by page. Begin each page with a line exactly like [[PAGE 1]], [[PAGE 2]], ... using the physical page number. Keep the original language of the text. Output ONLY the transcription.';\n\nreturn [{\n  json: {\n    lecture_name: lectureName,\n    file_name: fileName,\n    n,\n    mix: { easy, medium, hard },\n    types,\n    gemini_body: {\n      contents: [{\n        role: 'user',\n        parts: [\n          { inlineData: { mimeType: 'application/pdf', data: pdfBase64 } },\n          { text: PROMPT }\n        ]\n      }],\n      generationConfig: { temperature: 0, maxOutputTokens: 65000 }\n    }\n  }\n}];"
+      },
+      "id": "w2-prep-2",
+      "name": "Code: Prepare PDF Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "w2-gemini-pdf-3",
+      "name": "Gemini - Transcribe PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        600,
+        360
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Code: Prepare PDF Request').first().json;\nconst text = ($input.first().json?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');\nif (!text) {\n  throw new Error('Gemini returned no text for PDF');\n}\nconst prompt = `Based on the lecture material below, generate exactly ${cfg.n} multiple-choice questions (4 options each, 1 correct).\nMix: ${cfg.mix.easy}% easy, ${cfg.mix.medium}% medium, ${cfg.mix.hard}% hard.\nReturn ONLY valid JSON with this exact structure:\n{\n  \"questions\": [\n    {\n      \"id\": \"q-1\",\n      \"text\": \"Question text\",\n      \"options\": [\"Option A\", \"Option B\", \"Option C\", \"Option D\"],\n      \"correct_index\": 0,\n      \"difficulty\": \"easy\",\n      \"topic\": \"Short topic\",\n      \"explanation\": \"Why this answer is correct\"\n    }\n  ]\n}\n\nLECTURE MATERIAL:\n${text.slice(0, 45000)}`;\n\nreturn [{ json: { lecture_name: cfg.lecture_name, prompt } }];"
+      },
+      "id": "w2-build-prompt-4",
+      "name": "Code: Build Quiz Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "options": {
+          "systemMessage": "You are an expert university exam Question Writer. Generate clear, unambiguous MCQ questions grounded strictly in the provided lecture text. Return ONLY valid JSON."
+        }
+      },
+      "id": "w2-agent-5",
+      "name": "AI Agent: Generate Quiz",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1080,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "w2-gemini-model-6",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        580
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nlet raw = typeof res.output === 'string' ? res.output : JSON.stringify(res.output || res);\nraw = raw.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\nconst parsed = JSON.parse(raw);\nconst questions = (Array.isArray(parsed.questions) ? parsed.questions : []).map((q, idx) => ({\n  id: String(q.id || `q-${idx + 1}`),\n  text: String(q.text || ''),\n  options: Array.isArray(q.options) ? q.options.map(String).slice(0, 4) : [],\n  correct_index: Number.isInteger(Number(q.correct_index)) ? Number(q.correct_index) : 0,\n  difficulty: String(q.difficulty || 'medium'),\n  topic: String(q.topic || ''),\n  explanation: String(q.explanation || '')\n})).filter(q => q.text && q.options.length >= 2);\n\nreturn [{ json: { ok: true, questions } }];"
+      },
+      "id": "w2-format-7",
+      "name": "Code: Format Quiz JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w2-respond-8",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Generate Quiz": {
+      "main": [
+        [
+          {
+            "node": "Code: Prepare PDF Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Prepare PDF Request": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Transcribe PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Transcribe PDF": {
+      "main": [
+        [
+          {
+            "node": "Code: Build Quiz Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Build Quiz Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent: Generate Quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent: Generate Quiz": {
+      "main": [
+        [
+          {
+            "node": "Code: Format Quiz JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent: Generate Quiz",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Format Quiz JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

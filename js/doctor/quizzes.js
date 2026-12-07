@@ -4,6 +4,8 @@
  */
 
 import { createDoctorQuiz, getDoctorCourse, getDoctorCourses, getDoctorQuizResults, getDoctorQuizzes } from "../api/doctor-api.js";
+import { getToken } from "../api.js";
+import { API_BASE_URL } from "../config.js";
 import { initDoctorPage, setPageTitle } from "../core/layout.js";
 import { STRINGS } from "../config/strings.js";
 import { createDataTable } from "../components/data-table.js";
@@ -150,7 +152,79 @@ function createQuizForm() {
   submit.type = "submit";
   submit.className = "btn btn-primary";
   submit.textContent = STRINGS.quizzes.create;
-  form.append(heading, titleField, courseField, durationField, fromField, toField, questions, addQuestion, message, submit);
+  const aiToggle = document.createElement("button");
+  aiToggle.type = "button";
+  aiToggle.className = "btn btn-secondary";
+  aiToggle.textContent = "✨ Build with AI";
+
+  const aiPanel = document.createElement("div");
+  aiPanel.className = "card page-stack";
+  aiPanel.hidden = true;
+  const aiTitle = document.createElement("h4");
+  aiTitle.textContent = "Generate Quiz Questions from Lecture PDF";
+  const pdfInput = document.createElement("input");
+  pdfInput.type = "file";
+  pdfInput.accept = ".pdf,application/pdf";
+  const countInput = document.createElement("input");
+  countInput.type = "number";
+  countInput.min = "1";
+  countInput.max = "30";
+  countInput.value = "5";
+  countInput.placeholder = "Number of questions (e.g. 5)";
+  const aiBtn = document.createElement("button");
+  aiBtn.type = "button";
+  aiBtn.className = "btn btn-primary";
+  aiBtn.textContent = "Generate Questions";
+  aiPanel.append(aiTitle, pdfInput, countInput, aiBtn);
+
+  aiToggle.addEventListener("click", () => {
+    aiPanel.hidden = !aiPanel.hidden;
+  });
+
+  aiBtn.addEventListener("click", async () => {
+    const file = pdfInput.files?.[0];
+    if (!file) {
+      showToast("Please select a lecture PDF first.", { kind: "error" });
+      return;
+    }
+    aiBtn.disabled = true;
+    aiBtn.textContent = "Generating...";
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("num_questions", countInput.value || "5");
+      fd.append("lecture_name", form.querySelector('[name="title"]')?.value || file.name);
+      const res = await fetch(`${API_BASE_URL}/doctor/quizzes/generate-ai`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${getToken()}` },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to generate questions.");
+      questions.innerHTML = "";
+      (data.questions || []).forEach((q, idx) => {
+        const editor = createQuestionEditor(idx + 1);
+        const textEl = editor.querySelector('[name="question_text"]');
+        if (textEl) textEl.value = q.text || "";
+        const optEls = editor.querySelectorAll('[name="option"]');
+        (q.options || []).forEach((opt, i) => {
+          if (optEls[i]) optEls[i].value = opt;
+        });
+        const corrEl = editor.querySelector('[name="correct_index"]');
+        if (corrEl && Number.isInteger(q.correct_index)) corrEl.value = String(q.correct_index);
+        questions.append(editor);
+      });
+      showToast(`Generated ${(data.questions || []).length} questions for review!`, { kind: "success" });
+      aiPanel.hidden = true;
+    } catch (err) {
+      showToast(err.message || "AI generation failed.", { kind: "error" });
+    } finally {
+      aiBtn.disabled = false;
+      aiBtn.textContent = "Generate Questions";
+    }
+  });
+
+  form.append(heading, aiToggle, aiPanel, titleField, courseField, durationField, fromField, toField, questions, addQuestion, message, submit);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const formData = new FormData(form);
@@ -189,8 +263,25 @@ function createQuestionEditor(index) {
   fieldset.className = "quiz-question quiz-question-editor";
   const legend = document.createElement("legend");
   legend.textContent = `${STRINGS.quizzes.question} ${index}`;
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "btn btn--ghost btn--sm";
+  removeBtn.style.alignSelf = "flex-end";
+  removeBtn.textContent = "Remove question";
+  removeBtn.addEventListener("click", () => {
+    const parent = fieldset.parentElement;
+    if (!parent || parent.children.length <= 1) {
+      showToast("A quiz must have at least one question.", { kind: "error" });
+      return;
+    }
+    fieldset.remove();
+    Array.from(parent.children).forEach((el, idx) => {
+      const leg = el.querySelector("legend");
+      if (leg) leg.textContent = `${STRINGS.quizzes.question} ${idx + 1}`;
+    });
+  });
   const question = createFormField({ label: STRINGS.quizzes.question, name: "question_text", required: true, multiline: true });
-  fieldset.append(legend, question);
+  fieldset.append(legend, removeBtn, question);
   for (let optionIndex = 0; optionIndex < 4; optionIndex += 1) {
     fieldset.append(createFormField({
       label: `${STRINGS.quizzes.option} ${optionIndex + 1}`,
