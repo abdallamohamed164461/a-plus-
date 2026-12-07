@@ -18,6 +18,7 @@ from app.models.models import (
     AttendanceRecord,
     AttendanceSession,
     Course,
+    CourseMarket,
     Department,
     Enrollment,
     Lecture,
@@ -251,6 +252,12 @@ def get_course_detail(
     sections = db.scalars(
         select(Section).where(Section.course_id == course_id).order_by(Section.number)
     ).all()
+    market = db.scalar(
+        select(CourseMarket).where(
+            CourseMarket.course_id == course_id,
+            CourseMarket.published.is_(True),
+        )
+    )
 
     return {
         "id": course.id,
@@ -282,6 +289,13 @@ def get_course_detail(
             }
             for section in sections
         ],
+        "market": {
+            "why_important": market.why_important,
+            "department_importance": market.department_importance,
+            "recommended_courses": market.recommended_courses,
+            "projects": market.projects,
+            "resources": market.resources,
+        } if market else None,
     }
 
 

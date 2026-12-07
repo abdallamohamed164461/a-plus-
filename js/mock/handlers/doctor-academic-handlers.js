@@ -89,6 +89,60 @@ export function handleDoctorCourse(db, user, courseId) {
   return ok(formatCourseForDoctor(db, course, true));
 }
 
+/** Saves course-market guidance and publishes it only after department-head confirmation. */
+export function handleDoctorSaveCourseMarket(db, user, courseId, body) {
+  const course = db.courses.find((item) =>
+    (item.id === courseId || item.code.toLowerCase() === courseId.toLowerCase()) &&
+    item.doctor_id === user.id
+  );
+  if (!course) return err404("Course");
+  if (!body?.why_important?.trim()) return err422({ why_important: "Explain why this course matters." });
+  if (!body?.department_importance?.trim()) return err422({ department_importance: "Explain the course's importance to the department." });
+  if (body.published && !body.agreement_confirmed) {
+    return err422({ agreement_confirmed: "Confirm the department-head agreement before publishing." });
+  }
+  if (body.published && (!body.recommended_courses?.length || !body.projects?.length)) {
+    return err422({ recommended_courses: "Add at least one recommended course and project idea." });
+  }
+
+  const market = {
+    course_id: course.id,
+    why_important: body.why_important.trim(),
+    department_importance: body.department_importance.trim(),
+    recommended_courses: Array.isArray(body.recommended_courses) ? body.recommended_courses : [],
+    projects: Array.isArray(body.projects) ? body.projects : [],
+    resources: Array.isArray(body.resources) ? body.resources : [],
+    published: Boolean(body.published),
+    agreement_confirmed: Boolean(body.agreement_confirmed),
+    published_by: body.published ? user.id : null,
+    published_at: body.published ? getNow().toISOString() : null,
+  };
+  const current = (db.course_markets ||= []).find((item) => item.course_id === course.id);
+  if (current) Object.assign(current, market);
+  else db.course_markets.push({ id: generateId("market"), ...market });
+  mockDb.save(db);
+  return ok(current || db.course_markets.at(-1));
+}
+
+/** Adds a resource link to an owned course's market content. */
+export function handleDoctorAddCourseMarketResource(db, user, courseId, body) {
+  const course = db.courses.find((item) =>
+    (item.id === courseId || item.code.toLowerCase() === courseId.toLowerCase()) &&
+    item.doctor_id === user.id
+  );
+  if (!course) return err404("Course");
+  if (!body?.title?.trim() || !body?.url?.trim()) return err422({ title: "A resource title and URL are required." });
+  if (!body.url.trim().startsWith("/") && !/^https?:\/\//i.test(body.url.trim())) {
+    return err422({ url: "Use an HTTP(S) link or uploaded file path." });
+  }
+  return ok({ title: body.title.trim(), url: body.url.trim() }, 201);
+}
+
+/** Makes the mock-only file-upload limitation explicit instead of faking a stored file. */
+export function handleDoctorUploadLecturePdf() {
+  return fail(501, "PDF uploads require the live backend.");
+}
+
 /** Formats one owned course for doctor-facing responses. */
 export function formatCourseForDoctor(db, course, includeLectures = false) {
   const enrolled      = db.enrollments.filter((e) => e.course_id === course.id).length;
@@ -106,6 +160,7 @@ export function formatCourseForDoctor(db, course, includeLectures = false) {
     room:               course.room,
   };
   if (includeLectures) {
+    formatted.market = (db.course_markets || []).find((market) => market.course_id === course.id) || null;
     formatted.lectures = db.lectures
       .filter((lecture) => lecture.course_id === course.id)
       .sort((a, b) => a.number - b.number)

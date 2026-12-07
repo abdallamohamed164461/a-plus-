@@ -3,7 +3,7 @@
 > **Target Audience:** FastAPI + SQL Server Backend Engineering Team & Client Integrators  
 > **Base URL:** `http://localhost:8000` (configurable in `js/config.js`)  
 > **Authentication:** HTTP Bearer token passed in the `Authorization` header (`Authorization: Bearer <jwt_access_token>`).  
-> **Total Endpoints:** 89 routes across 4 roles + public authentication.
+> The complete route inventory is listed in Section 7.
 
 ---
 
@@ -637,6 +637,25 @@ Retrieves detail for a specific doctor-owned course including lecture schedule.
 
 ---
 
+### Doctor Course Market
+Saves a draft or publishes the market guidance shown on a course page.
+
+- **Method / Path:** `PUT /doctor/courses/{course_id}/market`
+- **Allowed Roles:** `doctor`
+- **Request Body:** `why_important`, `department_importance`, `recommended_courses` (string array), `projects` (string array), `resources` (`{title, url}` array), `published`, and `agreement_confirmed`.
+- **Response `200 OK`:** Saved guidance and publication state.
+- **Error Statuses:** `403` or `404` when the course is not owned by the doctor; `422` when guidance is incomplete or publication lacks department-head confirmation and at least one recommended course and project.
+- **Business Rule:** Students see only published guidance. Doctors may save drafts; publishing requires explicit confirmation that the department head has agreed.
+
+### Doctor Market Resource Upload
+Uploads a supporting PDF for the market section; save the returned resource in the market form to attach it to the course.
+
+- **Method / Path:** `POST /doctor/courses/{course_id}/market/resources`
+- **Allowed Roles:** `doctor`
+- **Request Body:** Multipart form with `title` and `file` (PDF, maximum 10 MB).
+- **Response `201 Created`:** `{"title": "Project guide", "url": "/uploads/market/<generated-id>.pdf"}`
+- **Error Statuses:** `403` or `404` for courses not owned by the doctor; `413` when the PDF exceeds 10 MB; `422` for a non-PDF or invalid file.
+
 ### 4.4 Doctor Pending Submissions Count
 Returns count of unreviewed submissions across all doctor courses (powers sidebar badge).
 
@@ -738,6 +757,15 @@ Updates metadata for a lecture belonging to the doctor.
 - **Business Rule & Source:** Handled in `doctor-academic-handlers.js`.
 
 ---
+
+### Doctor Upload Lecture PDF
+Uploads a lecture PDF and returns a URL that can be saved on its lecture.
+
+- **Method / Path:** `POST /doctor/lectures/upload-pdf`
+- **Allowed Roles:** `doctor`
+- **Request Body:** Multipart form with `file` (PDF).
+- **Response `201 Created`:** `{"material_url": "http://localhost:8000/uploads/lectures/<generated-name>.pdf"}`
+- **Error Statuses:** `403` for non-doctors; `422` for an empty file.
 
 ### Doctor Add Course Section
 Adds a numbered section with a title, date, and optional material URL to a doctor-owned course.
@@ -1734,7 +1762,7 @@ Retrieves personal profile details for the Dean.
 
 ---
 
-## 7. Complete Route Inventory (88 Endpoints)
+## 7. Complete Route Inventory
 
 | Role | Method | Path |
 |---|---|---|
@@ -1764,11 +1792,14 @@ Retrieves personal profile details for the Dean.
 | Doctor | GET | `/doctor/dashboard/summary` |
 | Doctor | GET | `/doctor/courses` |
 | Doctor | GET | `/doctor/courses/{course_id}` |
+| Doctor | PUT | `/doctor/courses/{course_id}/market` |
+| Doctor | POST | `/doctor/courses/{course_id}/market/resources` |
 | Doctor | GET | `/doctor/assignments` |
 | Doctor | GET | `/doctor/assignments/pending-count` |
 | Doctor | POST | `/doctor/assignments` |
 | Doctor | PATCH | `/doctor/assignments/{assignment_id}` |
 | Doctor | POST | `/doctor/lectures` |
+| Doctor | POST | `/doctor/lectures/upload-pdf` |
 | Doctor | PATCH | `/doctor/lectures/{lecture_id}` |
 | Doctor | POST | `/doctor/sections` |
 | Doctor | PATCH | `/doctor/sections/{section_id}` |

@@ -26,6 +26,7 @@ import { mockDb, MOCK_DB_KEY } from "../mock/mock-db.js";
 import { handle as mockServerHandle } from "../mock/mock-server.js";
 import { setFakeClock, clearFakeClock } from "../core/clock.js";
 import { formatDate } from "../components/date-format.js";
+import { AI_LEVEL_2_MARKET_CONTENT, getCourseMarketTemplate } from "../config/course-market-content.js";
 
 /**
  * Asserts condition is strictly true or throws detailed error.
@@ -2018,6 +2019,76 @@ export const SCENARIOS = [
       assert(adminAnnounce.data.some((m) => m.subject === "Midterm Guidance"), "Admin received dean announcement");
 
       clearFakeClock();
+    },
+  },
+  {
+    id: "sc-course-market-guidance",
+    title: "Doctor Publishes Course Market Guidance",
+    category: "Courses",
+    async run() {
+      mockDb.resetToSeed();
+      assertEqual(AI_LEVEL_2_MARKET_CONTENT.length, 6, "Starter guidance covers all six uploaded AI Level 2 subjects");
+      assert(AI_LEVEL_2_MARKET_CONTENT.every((item) => item.resources.length > 0), "Every subject links to its uploaded lecture materials");
+      assert(getCourseMarketTemplate({ title: "Probability and Statistics" }), "Scanned probability lectures resolve to the correct market content");
+
+      const doctorToken = "aplus-mock-usr-6";
+      const otherDoctorToken = "aplus-mock-usr-7";
+      const studentToken = "aplus-mock-usr-1";
+      const draft = {
+        why_important: "This course builds practical foundations.",
+        department_importance: "These foundations support future AI and software courses.",
+        recommended_courses: ["Algorithms"],
+        projects: ["Build and test a small course project."],
+        resources: [],
+        published: true,
+        agreement_confirmed: false,
+      };
+
+      const rejectedPublish = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        draft,
+        doctorToken,
+      );
+      assertEqual(rejectedPublish.status, 422, "Publishing requires department-head agreement");
+
+      const crossCourseWrite = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        { ...draft, agreement_confirmed: true },
+        otherDoctorToken,
+      );
+      assertEqual(crossCourseWrite.status, 404, "A doctor cannot edit another doctor's course market");
+
+      const savedDraft = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        { ...draft, published: false },
+        doctorToken,
+      );
+      assertEqual(savedDraft.status, 200, "Doctor can save market guidance as a draft");
+      const studentBeforePublish = mockServerHandle(
+        "GET",
+        "/student/courses/crs-a",
+        null,
+        studentToken,
+      );
+      assertEqual(studentBeforePublish.data.market, null, "Students do not receive unpublished market drafts");
+
+      const published = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        { ...draft, agreement_confirmed: true },
+        doctorToken,
+      );
+      assertEqual(published.status, 200, "Doctor publishes guidance after confirming agreement");
+      const studentAfterPublish = mockServerHandle(
+        "GET",
+        "/student/courses/crs-a",
+        null,
+        studentToken,
+      );
+      assertEqual(studentAfterPublish.data.market.why_important, draft.why_important, "Enrolled students see published course guidance");
     },
   },
 ];

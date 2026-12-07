@@ -65,6 +65,14 @@ export async function getDoctorCourse(id) {
   return request(`/doctor/courses/${encodeURIComponent(id)}`);
 }
 
+/** Saves market guidance for one owned course. */
+export async function updateDoctorCourseMarket(id, marketData) {
+  return request(`/doctor/courses/${encodeURIComponent(id)}/market`, {
+    method: "PUT",
+    body: marketData,
+  });
+}
+
 /* ---------- 3. Assignments & Grading ---------- */
 
 /**

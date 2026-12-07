@@ -121,6 +121,10 @@ export function formatCourseForStudent(db, course, includeLectures = false) {
     room:               course.room,
   };
   if (includeLectures) {
+    const market = (db.course_markets || []).find(
+      (entry) => entry.course_id === course.id && entry.published
+    );
+    formatted.market = market || null;
     formatted.doctor_id = course.doctor_id;
     formatted.lectures = db.lectures
       .filter((lecture) => lecture.course_id === course.id)

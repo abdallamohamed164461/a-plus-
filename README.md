@@ -1,174 +1,45 @@
-# A Plus (A+) – Student & Doctor LMS Demo
+# A Plus (A+) – Learning Management System
 
-Welcome to **A Plus** (A+), a modern web-based college Learning Management System (LMS) engineered for the Software Engineering Department.
+Welcome to **A Plus** (A+), a web-based college Learning Management System (LMS) for the Software Engineering Department.
 
-This repository contains the complete **Student and Doctor Area Shells** built in pure standards-compliant HTML, CSS, and vanilla JavaScript (ES modules) with **zero external libraries or build tools**.
+The frontend uses HTML, CSS, and vanilla JavaScript ES modules. A FastAPI backend and automated tests are included in `backend/`.
 
 ---
 
-## 1. Directory & File Structure
+## 1. Project Structure
 
 ```
-A plussss/
-├── index.html                   # Sign-in portal entry page
-├── .gitignore                   # Local-system and dependency exclusions
-├── images/
-│   ├── logo.png                 # Official brand logo (transparent PNG, optimized)
-│   └── campus.jpg               # Campus hero photo for sign-in (optimized JPG)
-│
-├── css/
-│   ├── login.css                # Login page styling (imports tokens.css)
-│   ├── tokens.css               # Single source of truth: Google Fonts, brand colors, motion tokens, type scale
-│   ├── motion.css               # Motion system: page enter, .stagger cascade, card lift physics, reduced-motion
-│   ├── splash.css               # Shared session splash: real loading steps, calm motion, error state, reduced-motion
-│   ├── base.css                 # Global CSS reset, Plus Jakarta Sans headings, Inter body, tabular numerals
-│   ├── layout.css               # Responsive app shell (light sidebar, 44px nav items, solid active nav)
-│   └── components.css           # Components: .card, .card--hero, .card--interactive, .btn, .status, .medal, .progress-bar, .progress-ring, .skeleton
-│
+A Plus/
+├── index.html                    # Sign-in page
+├── loading/                      # Startup splash page
+├── css/                          # Global styles, design tokens, and components
+├── images/                       # Shared images and brand assets
 ├── js/
-│   ├── login.js                 # Login page UI controller
-│   ├── config.js                # Core configuration (API_BASE_URL, USE_MOCK, STORAGE_KEYS, ROLE_ROUTES, BRANDING, ROLE_NAV)
-│   ├── api.js                   # Authentication & session storage helpers (the only file touching Web Storage)
-│   ├── config/
-│   │   ├── strings.js           # Central dictionary for all UI text (i18n & RTL friendly, section labels)
-│   │   ├── student-nav.js       # Single source of truth for student sidebar items and SVG icons (9 items)
-│   │   └── doctor-nav.js        # Single source of truth for doctor sidebar items and SVG icons (8 items)
-│   ├── core/
-│   │   ├── auth-guard.js        # Route protection: checks token + allowed role before rendering
-│   │   ├── http.js              # Fetch wrapper: injects Bearer token, maps ApiError, triggers 401 logout
-│   │   ├── layout.js            # Shared shell builder (initLayout, initStudentPage, initDoctorPage), mobile drawer, menus
-│   │   ├── splash.js            # Session splash: real loading steps, once-per-session flag, retry/error and exit
-│   │   └── count-up.js          # Numerical count-up engine with requestAnimationFrame & IntersectionObserver
-│   ├── components/
-│   │   └── progress-ring.js     # Factory for accessible animated SVG progress rings
-│   ├── api/
-│   │   ├── student-api.js       # Student API client (switches mock/live) with JSDoc
-│   │   └── doctor-api.js        # Doctor API client (switches mock/live) with JSDoc
-│   ├── mock/
-│   │   ├── mock-db.js           # Shared localStorage mock database with cross-tab broadcast
-│   │   ├── mock-server.js       # Central request pipeline: token resolution, role checks, dispatch
-│   │   ├── mock-response-helpers.js
-│   │   ├── mock-scope-helpers.js
-│   │   ├── absence-warning-service.js
-│   │   ├── mock-runtime.js      # Shared handler dependency exports
-│   │   ├── routes/              # Auth, student, doctor, admin, and dean route registration
-│   │   ├── handlers/            # Focused synchronous route handler modules
-│   │   └── seed/                # Modular seed data files (users, courses, enrollments, etc.)
-│   │       ├── users.js
-│   │       ├── departments.js
-│   │       ├── courses.js
-│   │       ├── enrollments.js
-│   │       ├── lectures.js
-│   │       ├── assignments.js
-│   │       ├── submissions.js
-│   │       ├── quizzes.js
-│   │       ├── quiz-attempts.js
-│   │       ├── attendance.js
-│   │       ├── messages.js
-│   │       ├── points-ledger.js
-│   │       ├── ratings.js
-│   │       └── todos.js
-│   ├── student/                 # Student page entry scripts (one small script per view)
-│   │   ├── dashboard.js
-│   │   ├── courses.js
-│   │   ├── assignments.js
-│   │   ├── quizzes.js
-│   │   ├── attendance.js
-│   │   ├── todo.js
-│   │   ├── points.js
-│   │   ├── roadmaps.js
-│   │   ├── inbox.js
-│   │   └── profile.js
-│   ├── doctor/                  # Doctor page entry scripts (one small script per view)
-│   │   ├── dashboard.js
-│   │   ├── courses.js
-│   │   ├── assignments.js
-│   │   ├── quizzes.js
-│   │   ├── attendance.js
-│   │   ├── students.js
-│   │   ├── messages.js
-│   │   ├── ratings.js
-│   │   └── profile.js
-│   ├── admin/                   # Department Admin page entry scripts (shell only; content Stage B)
-│   │   ├── dashboard.js
-│   │   ├── students.js
-│   │   ├── doctors.js
-│   │   ├── courses.js
-│   │   ├── attendance.js
-│   │   ├── points.js
-│   │   ├── messages.js
-│   │   └── profile.js
-│   └── dean/                    # Dean (super_admin) page entry scripts (shell only; content Stage B)
-│       ├── overview.js
-│       ├── departments.js
-│       ├── reports.js
-│       ├── announcements.js
-│       ├── inbox.js
-│       ├── settings.js
-│       └── profile.js
-│
-├── student/                     # Student dashboards and working page views
-│   ├── dashboard.html
-│   ├── courses.html
-│   ├── course.html              # Course detail (?id=...)
-│   ├── assignments.html
-│   ├── assignment.html          # Assignment detail (?id=...)
-│   ├── quizzes.html
-│   ├── quiz.html                # Quiz detail/results (?id=...)
-│   ├── attendance.html
-│   ├── todo.html
-│   ├── points.html
-│   ├── roadmaps.html
-│   ├── inbox.html
-│   └── profile.html
-│
-├── doctor/                      # Doctor dashboards and working page views
-│   ├── dashboard.html
-│   ├── courses.html
-│   ├── course.html              # Course detail (?id=...)
-│   ├── assignments.html
-│   ├── assignment.html          # Assignment submissions/grading (?id=...)
-│   ├── quizzes.html
-│   ├── quiz.html                # Quiz editing/results (?id=...)
-│   ├── attendance.html
-│   ├── students.html
-│   ├── messages.html
-│   ├── ratings.html
-│   └── profile.html
-│
-├── department-admin/            # Department Admin shell pages (layout wired; content Stage B)
-│   ├── dashboard.html
-│   ├── students.html
-│   ├── doctors.html
-│   ├── courses.html
-│   ├── attendance.html
-│   ├── points.html
-│   ├── messages.html
-│   └── profile.html
-│
-├── super-admin/                 # Dean (super_admin) shell pages (layout wired; content Stage B)
-│   ├── overview.html
-│   ├── departments.html
-│   ├── reports.html
-│   ├── announcements.html
-│   ├── inbox.html
-│   ├── settings.html
-│   └── profile.html
-│
-├── dev/
-│   ├── style-guide.html         # Internal developer style guide showcasing all tokens, components, and motion
-│   ├── test-runner.html         # In-browser mock scenario runner
-│   ├── mock-playground.html     # Interactive API and database playground
-│   ├── node-test-runner.mjs     # Node scenario runner
-│   ├── node-test-shim.js        # Development-only storage/event shim
-│   ├── check-contract.mjs       # REST API contract vs mock router sync validator
-│   └── check-assets.mjs         # Static asset existence and link integrity validator
-│
-└── docs/
-    ├── api-contract.md          # REST API specifications and complete route inventory
-    ├── data-model.md            # Relational schema and business constraints
-    ├── manual-test-guide.md     # Login, workflows, and cross-tab badge validation
-    └── PROGRESS.md              # Stage/scenario handoff status
+│   ├── login.js, api.js          # Login flow and authentication helpers
+│   ├── config.js                 # Shared runtime, route, and branding settings
+│   ├── config/                   # UI strings and role navigation definitions
+│   ├── core/                     # Authentication, layout, HTTP, and shared utilities
+│   ├── components/               # Reusable UI components
+│   ├── api/                      # Role-specific API clients
+│   ├── mock/                     # Mock data, handlers, routes, and seed data
+│   ├── student/                  # Student page scripts
+│   ├── doctor/                   # Doctor page scripts
+│   ├── admin/                    # Department admin page scripts
+│   ├── dean/                     # Super admin page scripts
+│   └── dev/                      # Browser-based mock test runner
+├── student/                      # Student HTML pages
+├── doctor/                       # Doctor HTML pages
+├── department-admin/             # Department admin HTML pages
+├── super-admin/                  # Super admin HTML pages
+├── A+ schema.sql                 # Database schema reference
+├── backend/
+│   ├── app/                      # FastAPI application, routers, models, and schemas
+│   ├── migrations/               # Alembic database migrations
+│   ├── tests/                    # Backend pytest suite
+│   └── scripts/                  # Backend utilities and parity tools
+├── dev/                          # Frontend test runners and developer tools
+├── docs/                         # API contract, data model, and project guides
+└── Ai automation/               # Workflow definitions and documentation
 ```
 
 ---

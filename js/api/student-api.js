@@ -67,7 +67,8 @@ export async function getCourses() {
  *   room: string,
  *   doctor_id: string,
  *   lectures: Array<{ id: string, number: number, title: string, date: string, material_url: string|null }>,
- *   sections: Array<{ id: string, number: number, title: string, date: string|null, material_url: string|null }>
+ *   sections: Array<{ id: string, number: number, title: string, date: string|null, material_url: string|null }>,
+ *   market: object|null
  * }|null>}
  */
 export async function getCourse(id) {

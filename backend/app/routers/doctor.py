@@ -2,11 +2,13 @@
 import base64
 from datetime import date as dt_date, datetime, timedelta, timezone
 import os
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 import uuid
 import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -19,6 +21,7 @@ from app.models.models import (
     AttendanceRecord,
     AttendanceSession,
     Course,
+    CourseMarket,
     Department,
     Enrollment,
     Lecture,
@@ -83,6 +86,52 @@ class UpdateLectureRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     date: dt_date | None = None
     material_url: str | None = Field(default=None, max_length=500)
+
+
+class CourseMarketRequest(BaseModel):
+    why_important: str = Field(..., min_length=1, max_length=5000)
+    department_importance: str = Field(..., min_length=1, max_length=5000)
+    recommended_courses: list[str] = Field(default_factory=list, max_length=12)
+    projects: list[str] = Field(default_factory=list, max_length=12)
+    resources: list[dict[str, str]] = Field(default_factory=list, max_length=20)
+    published: bool = False
+    agreement_confirmed: bool = False
+
+    @field_validator("why_important", "department_importance")
+    @classmethod
+    def require_market_copy(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("This field cannot be blank.")
+        return cleaned
+
+    @field_validator("recommended_courses", "projects")
+    @classmethod
+    def clean_market_lists(cls, values: list[str]) -> list[str]:
+        cleaned = [value.strip() for value in values if value.strip()]
+        if any(len(value) > 300 for value in cleaned):
+            raise ValueError("Each item must be 300 characters or fewer.")
+        return cleaned
+
+    @field_validator("resources")
+    @classmethod
+    def validate_resources(cls, resources: list[dict[str, str]]) -> list[dict[str, str]]:
+        cleaned = []
+        for resource in resources:
+            title = resource.get("title", "").strip()
+            url = resource.get("url", "").strip()
+            if not title or not url:
+                raise ValueError("Each resource needs a title and URL.")
+            if len(title) > 200 or len(url) > 500:
+                raise ValueError("Resource titles and URLs are too long.")
+            parsed_url = urlparse(url)
+            if not (
+                (url.startswith("/uploads/") and ".." not in url.split("/"))
+                or (parsed_url.scheme in {"http", "https"} and parsed_url.netloc)
+            ):
+                raise ValueError("Resources must use an HTTPS/HTTP URL or an uploaded file path.")
+            cleaned.append({"title": title, "url": url})
+        return cleaned
 
 
 class GradeSubmissionRequest(BaseModel):
@@ -183,6 +232,18 @@ def _require_owned_course(db: Session, doctor_id: str, course_id: str) -> Course
     if course.doctor_id != doctor_id:
         raise api_error(403, "Forbidden: you do not own this course.")
     return course
+
+
+def _format_course_market(market: CourseMarket | None) -> dict | None:
+    if market is None or not market.published:
+        return None
+    return {
+        "why_important": market.why_important,
+        "department_importance": market.department_importance,
+        "recommended_courses": market.recommended_courses,
+        "projects": market.projects,
+        "resources": market.resources,
+    }
 
 
 @router.get("/dashboard/summary")
@@ -318,6 +379,7 @@ def get_course_detail(
     sections = db.scalars(
         select(Section).where(Section.course_id == course_id).order_by(Section.number)
     ).all()
+    market = db.scalar(select(CourseMarket).where(CourseMarket.course_id == course_id))
     enrolled_count = (
         db.scalar(select(func.count(Enrollment.id)).where(Enrollment.course_id == course_id)) or 0
     )
@@ -351,7 +413,95 @@ def get_course_detail(
             }
             for section in sections
         ],
+        "market": {
+            "why_important": market.why_important,
+            "department_importance": market.department_importance,
+            "recommended_courses": market.recommended_courses,
+            "projects": market.projects,
+            "resources": market.resources,
+            "published": market.published,
+            "agreement_confirmed": market.agreement_confirmed,
+        } if market else None,
     }
+
+
+@router.put("/courses/{course_id}/market")
+def save_course_market(
+    course_id: str,
+    payload: CourseMarketRequest,
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+) -> dict:
+    course = _require_owned_course(db, user.id, course_id)
+    if payload.published and not payload.agreement_confirmed:
+        raise api_error(
+            422,
+            "Department-head agreement is required before publishing.",
+            {"agreement_confirmed": "Confirm the department-head agreement before publishing."},
+        )
+    if payload.published and (not payload.recommended_courses or not payload.projects):
+        raise api_error(
+            422,
+            "Add recommended courses and project ideas before publishing.",
+            {"recommended_courses": "Add at least one recommended course and project idea."},
+        )
+
+    market = db.scalar(select(CourseMarket).where(CourseMarket.course_id == course.id))
+    current_time = _utc_naive()
+    if market is None:
+        market = CourseMarket(
+            id=str(uuid.uuid4()),
+            course_id=course.id,
+            updated_at=current_time,
+        )
+        db.add(market)
+
+    market.why_important = payload.why_important
+    market.department_importance = payload.department_importance
+    market.recommended_courses = payload.recommended_courses
+    market.projects = payload.projects
+    market.resources = payload.resources
+    market.published = payload.published
+    market.agreement_confirmed = payload.agreement_confirmed if payload.published else False
+    market.published_by = user.id if payload.published else None
+    market.published_at = current_time if payload.published else None
+    market.updated_at = current_time
+    db.commit()
+    db.refresh(market)
+    result = _format_course_market(market) or {}
+    result.update({
+        "published": market.published,
+        "agreement_confirmed": market.agreement_confirmed,
+    })
+    return result
+
+
+@router.post("/courses/{course_id}/market/resources", status_code=201)
+async def upload_course_market_resource(
+    course_id: str,
+    title: str = Form(..., min_length=1, max_length=200),
+    file: UploadFile = File(...),
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+) -> dict:
+    _require_owned_course(db, user.id, course_id)
+    title = title.strip()
+    if not title:
+        raise api_error(422, "A resource title is required.", {"title": "Enter a resource title."})
+    filename = (file.filename or "").lower()
+    if not filename.endswith(".pdf"):
+        raise api_error(422, "Only PDF resources are supported.", {"file": "Choose a PDF file."})
+    data = await file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise api_error(413, "PDF resources must be 10 MB or smaller.")
+    if not data.startswith(b"%PDF-"):
+        raise api_error(422, "The uploaded file is not a valid PDF.", {"file": "Choose a valid PDF file."})
+
+    uploads_dir = Path(__file__).resolve().parents[2] / "uploads" / "market"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    saved_name = f"{uuid.uuid4().hex}.pdf"
+    (uploads_dir / saved_name).write_bytes(data)
+    return {"title": title.strip(), "url": f"/uploads/market/{saved_name}"}
 
 
 @router.get("/assignments/pending-count")
@@ -501,6 +651,22 @@ def update_assignment(
         assignment.max_grade = payload.max_grade
     db.commit()
     return {"id": assignment.id, "title": assignment.title, "max_grade": assignment.max_grade}
+
+
+@router.post("/lectures/upload-pdf", status_code=201)
+async def upload_lecture_pdf(
+    file: UploadFile = File(...),
+    user: User = Depends(require_role("doctor")),
+) -> dict:
+    data = await file.read()
+    if not data:
+        raise api_error(422, "Validation failed", {"file": "Uploaded PDF is empty."})
+    uploads_dir = Path(__file__).resolve().parents[2] / "uploads" / "lectures"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = f"{uuid.uuid4().hex[:10]}_{(file.filename or 'lecture.pdf').replace(' ', '_')}"
+    target = uploads_dir / safe_name
+    target.write_bytes(data)
+    return {"material_url": f"http://localhost:8000/uploads/lectures/{safe_name}"}
 
 
 @router.post("/lectures", status_code=201)
@@ -1140,14 +1306,19 @@ def delete_attendance(
 @router.get("/students")
 def get_students(
     course_id: str | None = Query(default=None),
+    course: str | None = Query(default=None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    owned_ids = list(db.scalars(select(Course.id).where(Course.doctor_id == user.id)).all())
-    if course_id is not None:
-        if course_id not in owned_ids:
+    owned_courses = db.scalars(select(Course).where(Course.doctor_id == user.id)).all()
+    owned_ids = [c.id for c in owned_courses]
+    by_code = {c.code: c.id for c in owned_courses}
+    selected_course = course_id or course
+    if selected_course and selected_course != "all":
+        resolved_id = selected_course if selected_course in owned_ids else by_code.get(selected_course)
+        if not resolved_id:
             raise api_error(403, "Forbidden: you do not own this course.")
-        target_courses = [course_id]
+        target_courses = [resolved_id]
     else:
         target_courses = owned_ids
 
@@ -1164,10 +1335,19 @@ def get_students(
     if not student_ids:
         return []
     students = db.scalars(select(User).where(User.id.in_(student_ids))).all()
+    enrolled_pairs = set(
+        db.execute(
+            select(Enrollment.student_id, Enrollment.course_id).where(
+                Enrollment.course_id.in_(target_courses)
+            )
+        ).all()
+    )
     threshold = _get_settings(db).absence_warning_threshold
     rows = []
     for s in students:
         for cid in target_courses:
+            if (s.id, cid) not in enrolled_pairs:
+                continue
             course = db.get(Course, cid)
             if course is None:
                 continue

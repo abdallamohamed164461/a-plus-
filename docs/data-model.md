@@ -15,6 +15,8 @@ erDiagram
     departments ||--o{ users : "employs / enrolls"
     departments ||--o{ courses : "offers"
     users ||--o{ courses : "teaches (doctor)"
+    courses ||--o| course_markets : "publishes market guidance"
+    users ||--o{ course_markets : "publishes"
     courses ||--o{ sections : "contains"
     users ||--o{ enrollments : "enrolled in (student)"
     courses ||--o{ enrollments : "has"
@@ -82,7 +84,23 @@ Course sections, created by the assigned doctor.
 * `material_url` NVARCHAR(500) NULL
 * **Constraint:** UNIQUE(`course_id`, `number`)
 
-### 2.4 `enrollments`
+### 2.4 `course_markets`
+One market-guidance record per course. Students can read the content only after the assigned doctor publishes it.
+* `id` VARCHAR(36) PRIMARY KEY
+* `course_id` VARCHAR(36) NOT NULL UNIQUE REFERENCES `courses(id)` ON DELETE CASCADE
+* `why_important` TEXT NOT NULL
+* `department_importance` TEXT NOT NULL
+* `recommended_courses` JSON NOT NULL
+* `projects` JSON NOT NULL
+* `resources` JSON NOT NULL (`title` and `url` per entry)
+* `published` BOOLEAN NOT NULL DEFAULT 0
+* `agreement_confirmed` BOOLEAN NOT NULL DEFAULT 0
+* `published_by` VARCHAR(36) NULL REFERENCES `users(id)`
+* `published_at` DATETIME(6) NULL
+* `updated_at` DATETIME(6) NOT NULL
+* **Publication rule:** The doctor confirms department-head agreement before publishing.
+
+### 2.5 `enrollments`
 Student course registrations.
 * `id` VARCHAR(36) PRIMARY KEY
 * `student_id` VARCHAR(36) NOT NULL REFERENCES `users(id)`
@@ -90,7 +108,7 @@ Student course registrations.
 * `enrolled_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 * **Constraint:** UNIQUE(`student_id`, `course_id`)
 
-### 2.5 `lectures`
+### 2.6 `lectures`
 Weekly course lecture topics and uploaded materials.
 * `id` VARCHAR(36) PRIMARY KEY
 * `course_id` VARCHAR(36) NOT NULL REFERENCES `courses(id)`
@@ -99,7 +117,7 @@ Weekly course lecture topics and uploaded materials.
 * `date` DATE NOT NULL
 * `material_url` NVARCHAR(500) NULL
 
-### 2.6 `assignments`
+### 2.7 `assignments`
 Course assignments published by doctors.
 * `id` VARCHAR(36) PRIMARY KEY
 * `course_id` VARCHAR(36) NOT NULL REFERENCES `courses(id)`
@@ -109,7 +127,7 @@ Course assignments published by doctors.
 * `max_grade` INT NOT NULL DEFAULT 20
 * `created_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
-### 2.7 `submissions`
+### 2.8 `submissions`
 Student assignment deliverables.
 * `id` VARCHAR(36) PRIMARY KEY
 * `assignment_id` VARCHAR(36) NOT NULL REFERENCES `assignments(id)`
@@ -125,19 +143,19 @@ Student assignment deliverables.
 * `graded_at` DATETIME2 NULL
 * **Constraint:** UNIQUE(`assignment_id`, `student_id`)
 
-### 2.8 `quizzes` & `quiz_attempts`
+### 2.9 `quizzes` & `quiz_attempts`
 Automated assessment quizzes and student attempts.
 * `quizzes`: `id`, `course_id`, `title`, `duration_minutes`, `available_from`, `available_to`, `questions_json`
 * `quiz_attempts`: `id`, `quiz_id`, `student_id`, `answers_json`, `score`, `total`, `submitted_at`
 * **Constraint:** UNIQUE(`quiz_id`, `student_id`)
 
-### 2.9 `attendance_sessions` & `attendance_records`
+### 2.10 `attendance_sessions` & `attendance_records`
 Lecture attendance logging.
 * `attendance_sessions`: `id`, `course_id`, `lecture_id` (NULLABLE), `date`, `method` ('manual'|'dynamic_qr')
 * `attendance_records`: `id`, `session_id`, `student_id`, `status` ('present'|'absent'|'excused')
 * **Constraint:** UNIQUE(`session_id`, `student_id`)
 
-### 2.10 `messages`
+### 2.11 `messages`
 Student inbox alerts, system absence warnings, and notices.
 * `id` VARCHAR(36) PRIMARY KEY
 * `sender_id` VARCHAR(36) NULL REFERENCES `users(id)`
@@ -151,7 +169,7 @@ Student inbox alerts, system absence warnings, and notices.
 * `is_read` BIT NOT NULL DEFAULT 0
 * `created_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
-### 2.11 `points_ledger`
+### 2.12 `points_ledger`
 Gamification audit log; resets monthly.
 * `id` VARCHAR(36) PRIMARY KEY
 * `student_id` VARCHAR(36) NOT NULL REFERENCES `users(id)`
@@ -162,7 +180,7 @@ Gamification audit log; resets monthly.
 * `description` NVARCHAR(200) NOT NULL
 * `created_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
-### 2.12 `ratings`
+### 2.13 `ratings`
 Student anonymous evaluation of lectures, course sections, and doctors.
 * `id` VARCHAR(36) PRIMARY KEY
 * `student_id` VARCHAR(36) NOT NULL REFERENCES `users(id)` -- Kept private in DB, never exposed to doctor
@@ -176,7 +194,7 @@ Student anonymous evaluation of lectures, course sections, and doctors.
 * `created_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 * **Constraint:** UNIQUE(`student_id`, `section_id`)
 
-### 2.13 `todos`
+### 2.14 `todos`
 Private student tasks.
 * `id` VARCHAR(36) PRIMARY KEY
 * `student_id` VARCHAR(36) NOT NULL REFERENCES `users(id)`
@@ -187,7 +205,7 @@ Private student tasks.
 * `completed` BIT NOT NULL DEFAULT 0
 * `created_at` DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
-### 2.14 `settings`
+### 2.15 `settings`
 Institutional policies and gamification point rules configured at Dean level.
 * `id` VARCHAR(36) PRIMARY KEY
 * `absence_warning_threshold` INT NOT NULL DEFAULT 2
@@ -199,7 +217,7 @@ Institutional policies and gamification point rules configured at Dean level.
 * `updated_by` VARCHAR(36) NULL REFERENCES `users(id)`
 * **Validation:** `absence_warning_threshold` is 1–20; `rating_cooldown_days` is 1–365; every points value is 0–1000. The mock reads these persisted values when it creates new absence warnings, checks rating cooldowns, and awards new submission, quiz, or attendance points.
 
-### 2.15 `broadcasts`
+### 2.16 `broadcasts`
 Broadcast announcement log sent across college or department audiences.
 * `id` VARCHAR(36) PRIMARY KEY
 * `sender_id` VARCHAR(36) NOT NULL REFERENCES `users(id)`

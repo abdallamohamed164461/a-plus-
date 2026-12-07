@@ -15,6 +15,8 @@ import { createSkeleton } from "../components/skeleton.js";
 import { createStatusDot } from "../components/status-dot.js";
 import { formatDate } from "../components/date-format.js";
 import { showToast } from "../components/toast.js";
+import { createCourseMarketContent } from "../components/course-market.js";
+import { getCourseMarketTemplate } from "../config/course-market-content.js";
 
 const root = document.getElementById("page-content");
 const courseId = new URLSearchParams(location.search).get("id");
@@ -240,7 +242,8 @@ function renderCourseDetail(course, assignments, quizzes, attendance, myRatings 
     line.append(label, status, link);
     quizList.append(line);
   });
-  page.append(back, overview, sectionHeading, sectionList, lectureSection, assignmentsHeading, assignmentList, quizzesHeading, quizList);
+  const market = createCourseMarketContent(course.market || getCourseMarketTemplate(course));
+  page.append(back, overview, market, sectionHeading, sectionList, lectureSection, assignmentsHeading, assignmentList, quizzesHeading, quizList);
   const doctorRating = myRatings.find((rating) =>
     rating.target_type === "doctor" &&
     rating.target_id === course.doctor_id &&
