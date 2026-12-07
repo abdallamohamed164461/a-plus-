@@ -84,6 +84,8 @@ function createAssignmentForm() {
   const titleField = createFormField({ label: STRINGS.assignments.title, name: "title", required: true });
   const descriptionField = createFormField({ label: STRINGS.assignments.description, name: "description", multiline: true });
   descriptionField.querySelector("textarea").placeholder = STRINGS.assignments.descriptionPlaceholder;
+  const refSolutionField = createFormField({ label: "Reference Solution (Model Answer – AI/Doctor only)", name: "reference_solution", multiline: true });
+  refSolutionField.querySelector("textarea").placeholder = "Enter the model answer used by AI to evaluate student submissions (hidden from students)...";
   const dueField = createFormField({ label: STRINGS.assignments.dueDate, name: "due_date", type: "datetime-local", required: true });
   const gradeField = createFormField({ label: STRINGS.assignments.maxGrade, name: "max_grade", type: "number", required: true });
   gradeField.querySelector("input").min = "1";
@@ -94,7 +96,7 @@ function createAssignmentForm() {
   submit.type = "submit";
   submit.className = "btn btn-primary";
   submit.textContent = STRINGS.assignments.create;
-  form.append(heading, courseField, titleField, descriptionField, dueField, gradeField, error, submit);
+  form.append(heading, courseField, titleField, descriptionField, refSolutionField, dueField, gradeField, error, submit);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
@@ -104,6 +106,7 @@ function createAssignmentForm() {
         course_id: String(data.get("course_id")),
         title: String(data.get("title")),
         description: String(data.get("description")),
+        reference_solution: String(data.get("reference_solution") || "").trim() || null,
         due_date: new Date(String(data.get("due_date"))).toISOString(),
         max_grade: Number(data.get("max_grade")),
       });
