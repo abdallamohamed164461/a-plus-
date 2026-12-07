@@ -1,0 +1,19 @@
+
+@startuml
+title Exam Attempt State Diagram - A+ Sigma LMS
+
+[*] --> NotStarted
+
+NotStarted --> InProgress : startExam()
+
+InProgress --> InProgress : answerQuestion()
+
+InProgress --> Submitted : submitExam()
+
+Submitted --> FeedbackGenerated : generateFeedback()
+
+FeedbackGenerated --> Completed : feedbackSaved()
+
+Completed --> [*]
+
+@enduml
