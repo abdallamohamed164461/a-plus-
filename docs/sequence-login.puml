@@ -1,0 +1,28 @@
+
+@startuml
+title Login Sequence Diagram - A+ Sigma LMS
+
+actor User
+participant LoginPage
+participant AuthController
+participant AuthService
+database UserDatabase
+
+User -> LoginPage : Enter email and password
+User -> LoginPage : Click Login
+LoginPage -> AuthController : login(email, password)
+AuthController -> AuthService : authenticate(email, password)
+AuthService -> UserDatabase : findUserByEmail(email)
+UserDatabase --> AuthService : User information
+
+alt Valid credentials
+    AuthService --> AuthController : Authentication successful
+    AuthController --> LoginPage : Login successful
+    LoginPage --> User : Display dashboard
+else Invalid credentials
+    AuthService --> AuthController : Authentication failed
+    AuthController --> LoginPage : Invalid credentials
+    LoginPage --> User : Display error message
+end
+
+@enduml
