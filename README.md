@@ -308,9 +308,9 @@ Built by team **A Plus (A+)**.
 
 | Name | Role | Links |
 |---|---|---|
-| **Abdalla Mohamed** | AI Engineer | Automation & Machine Learning
-| **Fatma Mohamed** | AI Engineer | 
-| **MALK Mohamed** | AI Engineer | 
+| **Abdalla Mohamed** | AI Engineer Automation & Machine Learning |  [LinkedIn](https://www.linkedin.com/in/abdalla-mohamed-ai/) • [GitHub](https://github.com/abdallamohamed164461) |
+| **Fatma Mohamed** | AI Engineer |[LinkedIn](https://www.linkedin.com/in/fatma-mohammed-581905381/)|
+| **MALK Mohamed** | AI Engineer  |[LinkedIn](https://www.linkedin.com/in/malk-bassiouny-93a31340a/)|
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/abdalla-mohamed-ai/)
 [![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/abdallamohamed164461)
