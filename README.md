@@ -302,9 +302,15 @@ See [`docs/manual-test-guide.md`](./docs/manual-test-guide.md) for per-page chec
 
 ## 👤 Author
 
-**Abdalla Mohamed**: AI Engineer | Automation & Machine Learning
-**Fatma Mohamed** : AI Engineer 
-**MALK Mohamed** : AI Engineer  
+## 👥 Team
+
+Built by team **A Plus (A+)**.
+
+| Name | Role | Links |
+|---|---|---|
+| **Abdalla Mohamed** | AI Engineer | Automation & Machine Learning
+| **Fatma Mohamed** | AI Engineer | 
+| **MALK Mohamed** | AI Engineer | 
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/abdalla-mohamed-ai/)
 [![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/abdallamohamed164461)
