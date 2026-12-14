@@ -308,7 +308,7 @@ Built by team **A Plus (A+)**.
 
 | Name | Role | Links |
 |---|---|---|
-| **Abdalla Mohamed** | AI Engineer Automation & Machine Learning |  [LinkedIn](https://www.linkedin.com/in/abdalla-mohamed-ai/) • [GitHub](https://github.com/abdallamohamed164461) |
+| **Abdalla Mohamed** | AI Engineer & Automation |  [LinkedIn](https://www.linkedin.com/in/abdalla-mohamed-ai/) • [GitHub](https://github.com/abdallamohamed164461) |
 | **Fatma Mohamed** | AI Engineer |[LinkedIn](https://www.linkedin.com/in/fatma-mohammed-581905381/)|
 | **MALK Mohamed** | AI Engineer  |[LinkedIn](https://www.linkedin.com/in/malk-bassiouny-93a31340a/)|
 
