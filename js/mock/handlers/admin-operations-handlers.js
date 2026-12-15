@@ -60,10 +60,8 @@ export function handleAdminCreateCourse(db, user, body) {
     return err409("Course code already exists.");
   }
 
-  const doctor = db.users.find((u) => u.id === doctorId && u.role === "doctor" && u.department_id === dept.id);
-  if (!doctor) {
-    return err422({ doctor_id: "Assigned doctor must belong to this department." });
-  }
+  const doctor = db.users.find((u) => u.id === doctorId && u.role === "doctor" && !u.disabled);
+  if (!doctor) return err422({ doctor_id: "Choose an active doctor." });
 
   const newCourse = {
     id: generateId("crs"),
@@ -95,8 +93,8 @@ export function handleAdminUpdateCourse(db, user, courseId, body) {
   if (course.department_id !== dept.id) return err403();
 
   if (body?.doctor_id) {
-    const doctor = db.users.find((u) => u.id === body.doctor_id && u.role === "doctor" && u.department_id === dept.id);
-    if (!doctor) return err422({ doctor_id: "Assigned doctor must belong to this department." });
+    const doctor = db.users.find((u) => u.id === body.doctor_id && u.role === "doctor" && !u.disabled);
+    if (!doctor) return err422({ doctor_id: "Choose an active doctor." });
     course.doctor_id = body.doctor_id;
   }
   if (body?.title?.trim()) course.title = body.title.trim();

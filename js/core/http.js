@@ -112,8 +112,11 @@ export async function request(endpoint, options = {}) {
     let errorDetails = null;
     try {
       const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-      errorDetails = errorData.errors || null;
+      const detail = errorData.detail;
+      errorMessage = (typeof detail === "string" ? detail : detail?.message)
+        || errorData.message
+        || errorMessage;
+      errorDetails = errorData.errors || detail?.details || null;
     } catch {
       // Body not in JSON format; maintain fallback message
     }

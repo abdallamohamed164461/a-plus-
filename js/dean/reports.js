@@ -2,7 +2,7 @@
  * js/dean/reports.js – Dean College Reports & Analytics page.
  * Renders four tabs: Attendance, Submissions & Grades, Doctor Ratings, At-Risk Students.
  * Each tab has a data table with aqua bars plus a client-side CSV export button (UTF-8 BOM).
- * Filters: period (this_month / last_30_days / all_time) and department.
+ * Filters: period (last_week / last_30_days / all_time) and department.
  *
  * Data source: getDeanReports(period) → { attendance[], submissions_and_grades[],
  *   doctor_ratings[], at_risk_students[] }
@@ -38,7 +38,7 @@ let departments = [];
 // ─── Period & tab config ──────────────────────────────────────────────────────
 
 const PERIODS = [
-  { value: "this_month",   label: STRINGS.deanOverview.periodThisMonth  },
+  { value: "last_week",    label: STRINGS.deanOverview.periodThisMonth  },
   { value: "last_30_days", label: STRINGS.deanOverview.periodLast30Days },
   { value: "all_time",     label: STRINGS.deanOverview.periodAllTime    },
 ];
@@ -94,7 +94,7 @@ function exportCurrentTab() {
     downloadCsv(
       buildCsv(
         [S.department, S.course, S.attendanceRate, S.atRiskCount],
-        rows.map((r) => [r.department_name, r.course_code, r.attendance_rate ?? "", r.at_risk_count ?? ""])
+        rows.map((r) => [r.department_name, r.course_name || r.course_code, r.attendance_rate ?? "", r.at_risk_count ?? ""])
       ),
       "attendance_report"
     );
@@ -102,8 +102,8 @@ function exportCurrentTab() {
     const rows = filterByDept(reportData.submissions_and_grades, dept);
     downloadCsv(
       buildCsv(
-        [S.department, S.course, S.submissionRate, S.avgGrade, S.maxGrade],
-        rows.map((r) => [r.department_name, r.course_code, r.submission_rate ?? "", r.average_grade ?? "", r.max_grade ?? ""])
+        [S.department, S.course, S.submissionRate, S.avgGrade],
+        rows.map((r) => [r.department_name, r.course_name || r.course_code, r.submission_rate ?? "", r.average_grade ?? ""])
       ),
       "submissions_grades_report"
     );
@@ -112,7 +112,7 @@ function exportCurrentTab() {
     downloadCsv(
       buildCsv(
         [S.department, S.course, S.avgRating, S.ratingCount],
-        rows.map((r) => [r.department_name, r.course_code, r.average_doctor_rating ?? "", r.doctor_rating_count ?? ""])
+        rows.map((r) => [r.department_name, r.course_name || r.course_code, r.average_doctor_rating ?? "", r.doctor_rating_count ?? ""])
       ),
       "doctor_ratings_report"
     );
@@ -120,8 +120,8 @@ function exportCurrentTab() {
     const rows = filterByDept(reportData.at_risk_students, dept);
     downloadCsv(
       buildCsv(
-        [S.department, S.course, S.absenceCount],
-        rows.map((r) => [r.department_name, r.course_code, r.absence_count ?? ""])
+        [S.department, "Student", S.course, S.absenceCount],
+        rows.map((r) => [r.department_name, r.student_name ?? "", r.course_name || r.course_code, r.absence_count ?? ""])
       ),
       "at_risk_report"
     );
@@ -170,7 +170,7 @@ function renderAttendanceTab(data, deptId) {
   return createDataTable({
     columns: [
       { key: "department_name", label: S.department },
-      { key: "course_code",     label: S.course },
+      { key: "course_name",     label: S.course, render: (r) => r.course_name || r.course_code },
       { key: "attendance_rate", label: S.attendanceRate, render: (r) => barCell(r.attendance_rate) },
       { key: "at_risk_count",   label: S.atRiskCount,   render: (r) => numCell(r.at_risk_count)   },
     ],
@@ -187,11 +187,11 @@ function renderSubmissionsTab(data, deptId) {
   return createDataTable({
     columns: [
       { key: "department_name", label: S.department },
-      { key: "course_code",     label: S.course },
+      { key: "course_name",     label: S.course, render: (r) => r.course_name || r.course_code },
       { key: "submission_rate", label: S.submissionRate, render: (r) => barCell(r.submission_rate) },
       { key: "average_grade",   label: S.avgGrade,       render: (r) => r.average_grade == null
         ? "—"
-        : numCell(r.average_grade, r.max_grade == null ? "" : ` / ${r.max_grade}`) },
+        : numCell(r.average_grade, "%") },
     ],
     rows,
     label: S.tabSubmissions,
@@ -199,18 +199,18 @@ function renderSubmissionsTab(data, deptId) {
   });
 }
 
-/** Renders anonymous doctor-rating aggregates and comments for the selected department. */
+/** Renders doctor-rating aggregates and named feedback for the selected department. */
 function renderRatingsTab(data, deptId) {
   const rows = filterByDept(data.doctor_ratings, deptId);
   if (!rows.length) return createEmptyState(S.noData);
 
   const wrap = document.createElement("div");
 
-  // Summary table (averages & counts — no student identities)
+  // Summary table (averages and counts)
   wrap.append(createDataTable({
     columns: [
       { key: "department_name",       label: S.department  },
-      { key: "course_code",           label: S.course      },
+      { key: "course_name",           label: S.course, render: (r) => r.course_name || r.course_code },
       { key: "average_doctor_rating", label: S.avgRating,   render: (r) => numCell(r.average_doctor_rating, "/5") },
       { key: "doctor_rating_count",   label: S.ratingCount, render: (r) => numCell(r.doctor_rating_count)         },
     ],
@@ -223,22 +223,26 @@ function renderRatingsTab(data, deptId) {
   ratingNote.textContent = S.ratingCountNote;
   wrap.append(ratingNote);
 
-  // Anonymous comments per course
+  // Student feedback per course
   rows.forEach((row) => {
-    const comments = row.anonymous_comments || [];
+    const comments = row.feedback_comments || [];
     if (!comments.length) return;
     const sec = document.createElement("section");
     sec.className = "dashboard-section";
     const h3 = document.createElement("h3");
     h3.className = "section-heading";
-    h3.textContent = `${row.course_code} — ${S.comments}`;
+    h3.textContent = `${row.course_name || row.course_code} — ${S.comments}`;
     sec.append(h3);
     const list = document.createElement("ul");
     list.className = "comment-list";
-    comments.forEach(({ comment }) => {
+    comments.forEach(({ student_name, comment }) => {
       const li = document.createElement("li");
       li.className = "comment-item card";
-      li.textContent = comment;
+      const author = document.createElement("strong");
+      author.textContent = student_name || "Student";
+      const text = document.createElement("p");
+      text.textContent = comment;
+      li.append(author, text);
       list.append(li);
     });
     sec.append(list);
@@ -248,14 +252,15 @@ function renderRatingsTab(data, deptId) {
   return wrap;
 }
 
-/** Renders anonymous at-risk attendance rows for the selected department. */
+/** Renders at-risk attendance rows for the selected department. */
 function renderAtRiskTab(data, deptId) {
   const rows = filterByDept(data.at_risk_students, deptId);
   if (!rows.length) return createEmptyState(S.noData);
   return createDataTable({
     columns: [
       { key: "department_name", label: S.department    },
-      { key: "course_code",     label: S.course        },
+      { key: "student_name",    label: "Student"       },
+      { key: "course_name",     label: S.course, render: (r) => r.course_name || r.course_code },
       { key: "absence_count",   label: S.absenceCount, render: (r) => numCell(r.absence_count) },
     ],
     rows,

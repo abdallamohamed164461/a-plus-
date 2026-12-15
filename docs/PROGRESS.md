@@ -227,7 +227,7 @@ Mock logic stages 0–4 and all Student/Doctor UI stages A–E are implemented. 
 - Doctor title and average rating/count were not added: existing doctor routes do not expose them. Course detail and submission-rate widgets were not added because there is no course-detail or submission analytics route; no routes were invented in batch 2.
 - Attendance derives the detailed at-risk rows from the existing dashboard summary and applies the existing settings threshold. The admin API does not expose a separate list of absence warnings that were sent, so that widget was not added.
 - Points shows the current month only. `GET /admin/points` has no month parameter or prior-month payload, so no previous-month selector was added.
-- Dean B1 added `GET /dean/analytics` and `GET /dean/reports` with `this_month`, `last_30_days`, and `all_time` filters. Their ranking and at-risk report rows are anonymous by design; no dean route exposes student identities or AI scores.
+- Dean B1 added `GET /dean/analytics` and `GET /dean/reports` with `last_week`, `last_30_days`, and `all_time` filters. Analytics remains anonymous; the dean-only department detail and at-risk report include student names, while feedback comments remain anonymous outside the dean reports.
 - Dean settings ranges are enforced and persisted values are used for subsequent warnings, rating cooldown checks, and point awards.
 
 ## Verification notes
@@ -311,7 +311,7 @@ UI was **not browser-tested** — no browser tool used in this batch.
 | File | Change |
 |------|--------|
 | `js/config/strings.js` | Added `deanReports`, `deanAnnouncements`, `deanInbox`, `deanSettings` string blocks |
-| `js/dean/reports.js` | Full implementation: period filter, department filter, four tabs (Attendance / Submissions & Grades / Doctor Ratings / At-Risk), aqua bars, anonymous comments on Ratings tab, Export CSV per tab (UTF-8 BOM, dated filename, comma/quote/Arabic-safe escaping) |
+| `js/dean/reports.js` | Full implementation: period filter, department filter, four tabs (Attendance / Submissions & Grades / Doctor Ratings / At-Risk), aqua bars, named feedback and at-risk students on dean reports, Export CSV per tab (UTF-8 BOM, dated filename, comma/quote/Arabic-safe escaping) |
 | `js/dean/announcements.js` | Full implementation: Compose tab (audience select with conditional dept/course fields, subject, body, type; 422 field errors; success toast with recipient count), Sent tab (broadcast history table) |
 | `js/dean/inbox.js` | Full implementation: two-pane inbox mirroring student inbox; All/Unread filter tabs; gold unread dots; mark-read on open via API; storage event for cross-tab badge sync |
 | `js/dean/settings.js` | Full implementation: five numeric fields with hint text and inline 422 errors; success toast; last-updated meta line; Reset to Defaults with confirmation dialog |

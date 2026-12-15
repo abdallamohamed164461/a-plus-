@@ -92,6 +92,31 @@ class Course(IdModel):
     total_lectures: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
 
 
+class CourseMarket(IdModel):
+    """Doctor-authored market guidance and its publication agreement."""
+    __tablename__ = "course_markets"
+    __table_args__ = (
+        UniqueConstraint("course_id", name="uq_course_markets_course"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
+    )
+    why_important: Mapped[str] = mapped_column(Text, nullable=False)
+    department_importance: Mapped[str] = mapped_column(Text, nullable=False)
+    recommended_courses: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    projects: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    resources: Mapped[list[dict[str, str]]] = mapped_column(JSON, nullable=False, default=list)
+    published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    agreement_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    published_by: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    published_at: Mapped[Optional[datetime]] = mapped_column(DATETIME(fsp=6), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)
+
+
 class Enrollment(IdModel):
     """Unique student-course registration."""
     __tablename__ = "enrollments"

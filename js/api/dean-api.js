@@ -21,6 +21,7 @@ import { request } from "../core/http.js";
  *   total_courses: number,
  *   college_avg_attendance: number,
  *   college_avg_grade: number|null,
+ *   academic_levels: string[],
  *   departments: Array<{ id: string, name: string, student_count: number, doctor_count: number, avg_attendance_rate: number }>
  * }>}
  */
@@ -38,7 +39,8 @@ export async function getDeanOverview() {
  *   student_count: number,
  *   doctor_count: number,
  *   course_count: number,
- *   admin: string|null
+ *   admin: string|null,
+ *   courses: Array<{ id: string, code: string, title: string }>
  * }>>}
  */
 export async function getDeanDepartments() {
@@ -84,19 +86,24 @@ export async function getDeanDepartmentDetail(id) {
  * Retrieves college analytics across attendance, submissions, grades, and ratings.
  * Strictly anonymized (contains no student identity or ai_score values).
  *
- * @param {'this_month'|'last_30_days'|'all_time'} [period='all_time']
+ * @param {'last_week'|'last_30_days'|'all_time'} [period='all_time']
+ * @param {string|null} [level=null] - Academic level; null includes all levels.
  * @returns {Promise<{
  *   attendance_rate: number,
  *   submission_rate: number,
  *   avg_grade: number|null,
  *   avg_doctor_rating: number|null,
  *   at_risk_count: number,
- *   top_students: Array<{ id: string, full_name: string, points: number, rank: number }>,
+ *   top_students: Array<{ period: string, ranking: Array<{ full_name: string, points: number, rank: number }> }>,
  *   departments: Array<object>
  * }>}
  */
-export async function getDeanAnalytics(period = "all_time") {
-  const query = period ? `?period=${encodeURIComponent(period)}` : "";
+export async function getDeanAnalytics(period = "all_time", level = null) {
+  const params = new URLSearchParams();
+  if (period) params.set("period", period);
+  if (level) params.set("level", level);
+  const queryString = params.toString();
+  const query = queryString ? `?${queryString}` : "";
   return request(`/dean/analytics${query}`);
 }
 

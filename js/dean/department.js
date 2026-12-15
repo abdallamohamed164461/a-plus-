@@ -20,6 +20,7 @@ import { initDeanPage, setPageTitle } from "../core/layout.js";
 initDeanPage("departments");
 
 const content = document.getElementById("page-content");
+content.classList.add("department-detail-page");
 
 /** Builds a section with a heading element. */
 function section(title) {
@@ -51,36 +52,49 @@ async function loadPage() {
 
     content.innerHTML = "";
 
-    // ── Back link ──
+    // ── Page heading and navigation ──
+    const header = document.createElement("header");
+    header.className = "department-detail-header";
     const backLink = document.createElement("a");
     backLink.href = "departments.html";
-    backLink.className = "back-link";
-    backLink.textContent = "← Back to Departments";
-    content.append(backLink);
+    backLink.className = "btn btn-secondary department-detail-back";
+    backLink.setAttribute("aria-label", "Back to Departments");
+    const backIcon = document.createElement("span");
+    backIcon.className = "department-detail-back-icon";
+    backIcon.setAttribute("aria-hidden", "true");
+    backIcon.textContent = "←";
+    backLink.append(backIcon, document.createTextNode("All Departments"));
 
-    // ── Page heading ──
     const h1 = document.createElement("h1");
+    h1.className = "department-detail-title";
     h1.textContent = data.dept_name;
-    content.append(h1);
+    header.append(backLink, h1);
+    content.append(header);
 
     // ── Metric grid ──
     const metricsGrid = document.createElement("div");
     metricsGrid.className = "metric-grid";
+    const attendanceCard = createMetricCard("Avg Attendance", data.avg_attendance_rate, "%");
+    if (data.avg_attendance_rate == null) {
+      const attendanceValue = attendanceCard.querySelector(".metric-card__value");
+      attendanceValue.textContent = "—";
+      delete attendanceValue.dataset.countUp;
+    }
     metricsGrid.append(
       createMetricCard("Students",    data.student_count,       ""),
       createMetricCard("Doctors",     data.doctor_count,        ""),
       createMetricCard("Courses",     data.course_count,        ""),
-      createMetricCard("Avg Attendance", data.avg_attendance_rate, "%"),
+      attendanceCard,
     );
     content.append(metricsGrid);
     initCountUp(content);
 
-    // ── Top students (anonymous: rank + points) ──
-    const topSec = section("Top Students (This Month)");
+    // ── Top students ──
+    const topSec = section("Top Students (Current Month)");
     topSec.className = "dashboard-section department-detail-top";
     const entries = (data.top_students || []).map((e) => ({
       rank:   e.rank,
-      name:   `Student #${e.rank}`,
+      name:   e.full_name || `Student #${e.rank}`,
       points: e.points,
     }));
     topSec.append(createLeaderboard(entries, STRINGS.deanOverview.noTopStudents));
@@ -88,20 +102,24 @@ async function loadPage() {
 
     // ── At-risk students ──
     const atRiskSec = section("At-Risk Students");
+    atRiskSec.classList.add("department-detail-risk");
     if (!data.at_risk_students || !data.at_risk_students.length) {
       atRiskSec.append(createEmptyState("No at-risk students in this department."));
     } else {
       const list = document.createElement("ul");
-      list.className = "attention-list";
-      data.at_risk_students.forEach(({ course_code, absence_count }) => {
+      list.className = "attention-list department-detail-risk-list";
+      data.at_risk_students.forEach(({ student_name, course_name, course_code, absence_count }) => {
         const li = document.createElement("li");
         li.className = "attention-item card";
-        li.textContent = `${course_code} — ${absence_count} absence${absence_count !== 1 ? "s" : ""}`;
+        li.textContent = `${student_name || "Student"} — ${course_name || course_code} — ${absence_count} absence${absence_count !== 1 ? "s" : ""}`;
         list.append(li);
       });
       atRiskSec.append(list);
     }
     content.append(atRiskSec);
+
+    const directoryGrid = document.createElement("div");
+    directoryGrid.className = "department-detail-directory-grid";
 
     // ── Doctors list ──
     const docSec = section("Doctors");
@@ -109,10 +127,10 @@ async function loadPage() {
       docSec.append(createEmptyState("No doctors in this department."));
     } else {
       const list = document.createElement("ul");
-      list.className = "simple-list";
+      list.className = "department-detail-list";
       data.doctors.forEach((doc) => {
         const li = document.createElement("li");
-        li.className = "card";
+        li.className = "card department-detail-list-item";
         const name = document.createElement("strong");
         name.textContent = doc.full_name;
         const courses = document.createElement("span");
@@ -124,7 +142,7 @@ async function loadPage() {
       });
       docSec.append(list);
     }
-    content.append(docSec);
+    directoryGrid.append(docSec);
 
     // ── Courses list ──
     const coursesSec = section("Courses");
@@ -132,10 +150,10 @@ async function loadPage() {
       coursesSec.append(createEmptyState("No courses in this department."));
     } else {
       const list = document.createElement("ul");
-      list.className = "simple-list";
+      list.className = "department-detail-list";
       data.courses.forEach((course) => {
         const li = document.createElement("li");
-        li.className = "card";
+        li.className = "card department-detail-list-item";
         const code = document.createElement("strong");
         code.textContent = `${course.code} — ${course.title}`;
         const meta = document.createElement("span");
@@ -145,10 +163,14 @@ async function loadPage() {
       });
       coursesSec.append(list);
     }
-    content.append(coursesSec);
-  } catch {
+    directoryGrid.append(coursesSec);
+    content.append(directoryGrid);
+  } catch (error) {
     content.innerHTML = "";
-    content.append(createErrorState("Department details could not be loaded.", loadPage));
+    const message = error instanceof Error && error.message
+      ? `Department details could not be loaded: ${error.message}`
+      : "Department details could not be loaded.";
+    content.append(createErrorState(message, loadPage));
   }
 }
 

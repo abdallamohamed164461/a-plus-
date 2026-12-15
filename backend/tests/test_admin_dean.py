@@ -100,3 +100,108 @@ def test_dean_create_department_settings_and_privacy() -> None:
     assert "attendance" in reports
     for r in reports["ratings"]:
         assert "student_id" not in r
+
+
+def test_dean_department_detail_uses_real_students_and_submission_opportunities() -> None:
+    headers = _dean_headers()
+    detail = client.get("/dean/departments/dept-1", headers=headers)
+    assert detail.status_code == 200
+    data = detail.json()
+    assert data["top_students"]
+    assert data["top_students"][0]["full_name"]
+    assert all(row["student_name"] for row in data["at_risk_students"])
+
+    analytics = client.get("/dean/analytics", headers=headers).json()
+    assert analytics["submission_rate"] is None or 0 <= analytics["submission_rate"] <= 100
+    assert all(
+        row["submission_rate"] is None or 0 <= row["submission_rate"] <= 100
+        for row in analytics["departments"]
+    )
+    reports = client.get("/dean/reports", headers=headers).json()
+    assert all(
+        row["submission_rate"] is None or 0 <= row["submission_rate"] <= 100
+        for row in reports["submissions_and_grades"]
+    )
+
+
+def test_dean_analytics_filters_leaderboard_by_academic_level_and_period() -> None:
+    headers = _dean_headers()
+    for period in ("last_week", "last_30_days", "all_time"):
+        response = client.get(
+            "/dean/analytics",
+            headers=headers,
+            params={"period": period, "level": "2"},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["period"] == period
+        assert data["level"] == "2"
+        assert all(
+            department["top_students"][0]["period"] == period
+            and all(isinstance(student["points"], int) for student in department["top_students"][0]["ranking"])
+            for department in data["departments"]
+        )
+
+    unavailable = client.get(
+        "/dean/analytics",
+        headers=headers,
+        params={"period": "all_time", "level": "not-a-level"},
+    )
+    assert unavailable.status_code == 422
+
+
+def test_dean_settings_are_shared_with_student_points_policy() -> None:
+    headers = _dean_headers()
+    update = client.patch(
+        "/dean/settings",
+        headers=headers,
+        json={
+            "points_submission_on_time": 23,
+            "points_quiz_completion": 12,
+            "points_attendance_present": 4,
+        },
+    )
+    assert update.status_code == 200
+
+    student_headers = {
+        "Authorization": f"Bearer {create_access_token('usr-1', 'student', 'dept-1')}"
+    }
+    points = client.get("/student/points", headers=student_headers)
+    assert points.status_code == 200
+    assert points.json()["award_rules"] == {
+        "submission": 23,
+        "quiz": 12,
+        "attendance": 4,
+    }
+
+
+def test_department_admin_can_assign_an_active_cross_department_doctor() -> None:
+    headers = _admin_headers("usr-8", "dept-1")
+    response = client.post(
+        "/admin/courses",
+        headers=headers,
+        json={
+            "code": "CS499X",
+            "title": "Visiting Instructor Course",
+            "doctor_id": "usr-12",
+            "credit_hours": 3,
+        },
+    )
+    assert response.status_code == 201
+    course_id = response.json()["id"]
+
+    course = next(
+        item
+        for item in client.get("/admin/courses", headers=headers).json()
+        if item["id"] == course_id
+    )
+    assert course["doctor_id"] == "usr-12"
+
+    assigned_doctor = client.get(
+        "/admin/doctors",
+        headers=headers,
+        params={"course_id": course_id},
+    )
+    assert assigned_doctor.status_code == 200
+    assert [doctor["id"] for doctor in assigned_doctor.json()] == ["usr-12"]
+    assert assigned_doctor.json()[0]["is_external"] is True

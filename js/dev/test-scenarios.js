@@ -26,6 +26,7 @@ import { mockDb, MOCK_DB_KEY } from "../mock/mock-db.js";
 import { handle as mockServerHandle } from "../mock/mock-server.js";
 import { setFakeClock, clearFakeClock } from "../core/clock.js";
 import { formatDate } from "../components/date-format.js";
+import { AI_LEVEL_2_MARKET_CONTENT, getCourseMarketTemplate } from "../config/course-market-content.js";
 
 /**
  * Asserts condition is strictly true or throws detailed error.
@@ -179,6 +180,18 @@ export const SCENARIOS = [
       const s1AsgIds = s1Res.data.map((a) => a.id);
       assert(s1AsgIds.includes(createdAsgId), "Student 1 (enrolled) sees the newly created assignment");
 
+      const updatedAsg = mockServerHandle("PATCH", `/doctor/assignments/${createdAsgId}`, {
+        title: "Updated Sprint 3 lab",
+        description: "Updated requirements.",
+        due_date: "2027-07-01T23:59:00Z",
+        max_grade: 50,
+      }, doctor1Token);
+      assertEqual(updatedAsg.status, 200, "Doctor can edit a published assignment");
+      const refreshedStudentAssignments = mockServerHandle("GET", "/student/assignments", null, student1Token);
+      const visibleUpdatedAssignment = refreshedStudentAssignments.data.find((item) => item.id === createdAsgId);
+      assertEqual(visibleUpdatedAssignment.title, "Updated Sprint 3 lab", "Students see the updated assignment title");
+      assertEqual(visibleUpdatedAssignment.max_grade, 50, "Students see the updated assignment grade limit");
+
       // Student 5 (Laila, enrolled ONLY in crs-c) fetches assignments
       const student5Token = "aplus-mock-usr-5";
       const s5Res = mockServerHandle("GET", "/student/assignments", null, student5Token);
@@ -211,6 +224,7 @@ export const SCENARIOS = [
       const submitPayload = {
         content: "Here is my architectural decomposition report and complete UML package diagram.",
       };
+      const pointsBefore = mockServerHandle("GET", "/student/points", null, student1Token);
 
       // 1. First submission succeeds
       const subRes = mockServerHandle("POST", `/student/assignments/${asgId}/submit`, submitPayload, student1Token);
@@ -218,6 +232,12 @@ export const SCENARIOS = [
       assert(Boolean(subRes.data.id), "Submission ID returned");
       assert(Boolean(subRes.data.ai_feedback), "AI feedback summary returned to student");
       assertEqual(subRes.data.is_late, false, "Submission marked on-time");
+      const pointsAfter = mockServerHandle("GET", "/student/points", null, student1Token);
+      assertEqual(
+        pointsAfter.data.current_points,
+        pointsBefore.data.current_points + pointsBefore.data.award_rules.submission,
+        "On-time assignment points are added to the monthly total",
+      );
 
       // Verify that AI score is NOT in student response
       assert(!("ai_score_out_of_10" in subRes.data), "ai_score_out_of_10 is strictly absent in submission response");
@@ -442,18 +462,35 @@ export const SCENARIOS = [
       assertEqual(createQuizRes.status, 201, "Quiz created with 201 Created");
       const quizId = createQuizRes.data.id;
 
+      const updatedQuizRes = mockServerHandle("PATCH", `/doctor/quizzes/${quizId}`, {
+        title: "Updated Microservices Quiz",
+        duration_minutes: 30,
+        available_to: new Date(Date.now() + 30 * 86400000).toISOString(),
+        questions: newQuizPayload.questions,
+      }, doctor1Token);
+      assertEqual(updatedQuizRes.status, 200, "Doctor can edit a published quiz and extend its availability");
+
       // 2. Student fetches the active quiz with questions (without correct_index)
       const studentQuizRes = mockServerHandle("GET", `/student/quizzes/${quizId}`, null, student1Token);
       assertEqual(studentQuizRes.status, 200, "Student fetched active quiz");
+      assertEqual(studentQuizRes.data.title, "Updated Microservices Quiz", "Student sees the updated quiz title");
+      assertEqual(studentQuizRes.data.duration_minutes, 30, "Student sees the updated quiz duration");
       assertEqual(studentQuizRes.data.questions_count, 2, "Quiz has 2 questions");
       assert(Array.isArray(studentQuizRes.data.questions), "Active quiz exposes question list to student");
       assert(!("correct_index" in studentQuizRes.data.questions[0]), "correct_index is hidden from student");
+      const pointsBefore = mockServerHandle("GET", "/student/points", null, student1Token);
 
       // 3. Student submits answers (Question 1 correct [1], Question 2 wrong [0])
       const attemptRes = mockServerHandle("POST", `/student/quizzes/${quizId}/attempt`, { answers: [1, 0] }, student1Token);
       assertEqual(attemptRes.status, 201, "Attempt recorded with 201");
       assertEqual(attemptRes.data.score, 1, "Auto-graded score is 1 out of 2");
       assertEqual(attemptRes.data.total, 2, "Total questions is 2");
+      const pointsAfter = mockServerHandle("GET", "/student/points", null, student1Token);
+      assertEqual(
+        pointsAfter.data.current_points,
+        pointsBefore.data.current_points + pointsBefore.data.award_rules.quiz,
+        "Quiz completion points are added to the monthly total",
+      );
 
       // 4. Second attempt by the same student returns 409 Conflict
       const secondAttemptRes = mockServerHandle("POST", `/student/quizzes/${quizId}/attempt`, { answers: [1, 1] }, student1Token);
@@ -1306,15 +1343,15 @@ export const SCENARIOS = [
       const crossEnrollRes = mockServerHandle("POST", `/admin/courses/${courseId}/enroll`, { student_id: "usr-13" }, dept2AdminToken);
       assertEqual(crossEnrollRes.status, 403, "Cross-department enrollment returns 403 Forbidden");
 
-      // 6. Admin cannot assign a doctor from another department to a course
-      const invalidDoctorCourse = {
+      // 6. A course can be assigned to an active doctor from another department
+      const crossDepartmentDoctorCourse = {
         code: "CS402",
         title: "Cloud Native Computing",
         doctor_id: "usr-12", // Belongs to dept-2 (Information Systems)
         credit_hours: 3,
       };
-      const invalidDocRes = mockServerHandle("POST", "/admin/courses", invalidDoctorCourse, dept1AdminToken);
-      assertEqual(invalidDocRes.status, 422, "Assigning doctor from another department returns 422");
+      const crossDepartmentDoctorRes = mockServerHandle("POST", "/admin/courses", crossDepartmentDoctorCourse, dept1AdminToken);
+      assertEqual(crossDepartmentDoctorRes.status, 201, "Active cross-department doctor can be assigned to the course");
     },
   },
 
@@ -1336,6 +1373,31 @@ export const SCENARIOS = [
       assertEqual(initialDeptsRes.status, 200, "Dean can fetch departments");
       const initialCount = initialDeptsRes.data.length;
       assert(initialCount >= 2, "At least CS and IS departments exist in seed");
+      assert(
+        initialDeptsRes.data.every((department) =>
+          department.courses.every((course) =>
+            mockDb.load().courses.some((item) => item.id === course.id && item.department_id === department.id)
+          )
+        ),
+        "Each department exposes only its own courses for dean announcements"
+      );
+      const courseBroadcast = mockServerHandle("POST", "/dean/messages", {
+        audience: "course",
+        department_id: "dept-1",
+        course_id: "crs-a",
+        subject: "Course announcement",
+        body: "Enrolled students only.",
+      }, deanToken);
+      assertEqual(courseBroadcast.status, 201, "Course announcement accepts a course from the selected department");
+      assertEqual(courseBroadcast.data.sent_count, mockDb.load().enrollments.filter((entry) => entry.course_id === "crs-a").length, "Course announcement reaches only its enrolled students");
+      const mismatchedCourse = mockServerHandle("POST", "/dean/messages", {
+        audience: "course",
+        department_id: "dept-1",
+        course_id: "crs-d",
+        subject: "Wrong department",
+        body: "This must be rejected.",
+      }, deanToken);
+      assertEqual(mismatchedCourse.status, 422, "Course from another department is rejected");
 
       // 2. Dean creates a new department with an initial administrator
       const newDeptPayload = {
@@ -1694,14 +1756,32 @@ export const SCENARIOS = [
       assertEqual(analytics.status, 200, "Dean analytics returns 200");
       assertEqual(analytics.data.departments.length, mockDb.load().departments.length, "Analytics has every department");
       assertEqual(analytics.data.at_risk_count, analytics.data.departments.reduce((sum, department) => sum + department.at_risk_count, 0), "College risk count equals department sum");
-      const month = mockServerHandle("GET", "/dean/analytics?period=this_month", null, token);
-      assertEqual(month.status, 200, "This-month analytics returns 200");
-      assert(month.data.departments.every((department) => department.top_students.length === 2), "Analytics includes current and previous-month rankings");
-      assertEqual(month.data.attendance_rate, null, "Period filter excludes October attendance from November");
+      assertEqual(analytics.data.departments[0].top_students[0].period, "all_time", "Leaderboard uses the selected period");
+      const allTimePoints = analytics.data.departments[0].top_students[0].ranking[0].points;
+      const lastWeek = mockServerHandle("GET", "/dean/analytics?period=last_week", null, token);
+      assertEqual(lastWeek.status, 200, "Last-week analytics returns 200");
+      assert(lastWeek.data.departments.every((department) => department.top_students.length === 1), "Analytics returns one ranking for the selected period");
+      assertEqual(lastWeek.data.departments[0].top_students[0].ranking[0].points, 0, "Last-week leaderboard excludes older points");
+      assertEqual(lastWeek.data.attendance_rate, null, "Period filter excludes October attendance from November");
+      assert(allTimePoints > lastWeek.data.departments[0].top_students[0].ranking[0].points, "All-time leaderboard includes historical points");
+      const last30Days = mockServerHandle("GET", "/dean/analytics?period=last_30_days", null, token);
+      assertEqual(last30Days.status, 200, "Last-30-days analytics returns 200");
+      assertEqual(last30Days.data.departments[0].top_students[0].ranking[0].points, 0, "Last-30-days leaderboard excludes older points");
+      const levelTwo = mockServerHandle("GET", "/dean/analytics?period=all_time&level=2", null, token);
+      assertEqual(levelTwo.status, 200, "Level-filtered analytics returns 200");
+      assertEqual(levelTwo.data.level, "2", "Analytics identifies the selected level");
+      assert(
+        levelTwo.data.departments.flatMap((department) => department.top_students[0].ranking)
+          .every((student) => mockDb.load().users.some((user) => user.role === "student" && !user.disabled && user.level === "2" && user.full_name === student.full_name)),
+        "Level-filtered leaderboard includes only students from that level"
+      );
+      assertEqual(mockServerHandle("GET", "/dean/analytics?level=99", null, token).status, 422, "Unavailable academic levels are rejected");
       const reports = mockServerHandle("GET", "/dean/reports?period=all_time", null, token);
       assertEqual(reports.status, 200, "Dean reports returns 200");
       assert(reports.data.attendance.length === mockDb.load().courses.length, "Report has one attendance row per course");
       assert(reports.data.submissions_and_grades.every((row) => row.max_grade === null || Number.isFinite(Number(row.max_grade))), "Submission reports include a valid max grade");
+      assert(reports.data.submissions_and_grades.every((row) => row.submission_rate === null || (row.submission_rate >= 0 && row.submission_rate <= 100)), "Submission rates stay within 0–100%");
+      assertEqual(reports.data.submissions_and_grades.find((row) => row.course_code === "SE301").submission_rate, 50, "Submission rate uses submitted students over all assignment opportunities");
       assert(reports.data.doctor_ratings.every((row) => Number.isInteger(row.doctor_rating_count) && row.doctor_rating_count >= 0), "Doctor rating count equals the number of submitted ratings");
       assertEqual(mockServerHandle("GET", "/dean/analytics?period=bad", null, token).status, 422, "Invalid period is rejected");
       clearFakeClock();
@@ -1716,31 +1796,55 @@ export const SCENARIOS = [
       setFakeClock("2026-10-30T12:00:00.000Z");
       const dean = "aplus-mock-usr-9";
       const admin = "aplus-mock-usr-8";
-      assertEqual(mockServerHandle("PATCH", "/dean/settings", { absence_warning_threshold: 1, rating_cooldown_days: 30, points_attendance_present: 17 }, dean).status, 200, "Dean updates valid settings");
+      const defaults = mockServerHandle("GET", "/dean/settings", null, dean);
+      assertEqual(defaults.data.points_submission_on_time, 50, "Settings defaults match the backend");
+      assertEqual(defaults.data.points_quiz_completion, 30, "Quiz default matches the backend");
+      assertEqual(mockServerHandle("PATCH", "/dean/settings", { absence_warning_threshold: 1, rating_cooldown_days: 30, points_submission_on_time: 21, points_quiz_completion: 11, points_attendance_present: 17 }, dean).status, 200, "Dean updates valid settings");
       assertEqual(mockServerHandle("PATCH", "/dean/settings", { absence_warning_threshold: 3 }, admin).status, 403, "Admin cannot change dean settings");
       assertEqual(mockServerHandle("PATCH", "/dean/settings", { rating_cooldown_days: 366 }, dean).status, 422, "Out-of-range settings are rejected");
       const attendance = mockServerHandle("POST", "/doctor/attendance", { course_id: "crs-a", date: "2026-10-30", records: [{ student_id: "usr-1", status: "absent" }, { student_id: "usr-2", status: "present" }] }, "aplus-mock-usr-6");
       assertEqual(attendance.status, 201, "Doctor records attendance under new threshold");
+      const studentPoints = mockServerHandle("GET", "/student/points", null, "aplus-mock-usr-1");
+      assertEqual(studentPoints.data.award_rules.submission, 21, "Student points page reads the saved submission policy");
+      assertEqual(studentPoints.data.award_rules.quiz, 11, "Student points page reads the saved quiz policy");
+      assertEqual(studentPoints.data.award_rules.attendance, 17, "Student points page reads the saved attendance policy");
       const db = mockDb.load();
       assert(db.messages.some((message) => message.recipient_id === "usr-1" && message.subject.startsWith("Absence Warning:")), "New threshold creates warning immediately");
       assertEqual(db.points_ledger.find((entry) => entry.reference_id === attendance.data.session_id && entry.student_id === "usr-2")?.points, 17, "New attendance points value applies immediately");
-      assertEqual(mockServerHandle("POST", "/student/ratings", { target_type: "doctor", target_id: "usr-6", course_id: "crs-a", score: 5 }, "aplus-mock-usr-1").status, 429, "New rating cooldown applies immediately");
+      db.ratings
+        .filter((rating) => rating.student_id === "usr-1" && rating.target_type === "doctor" && rating.target_id === "usr-6" && rating.course_id === "crs-a")
+        .forEach((rating) => { rating.created_at = "2026-09-01T00:00:00.000Z"; });
+      mockDb.save(db);
+      const ratingRequest = { target_type: "doctor", target_id: "usr-6", course_id: "crs-a", score: 5 };
+      assertEqual(mockServerHandle("POST", "/student/ratings", ratingRequest, "aplus-mock-usr-1").status, 201, "Expired ratings can be submitted after cooldown");
+      assertEqual(mockServerHandle("POST", "/student/ratings", ratingRequest, "aplus-mock-usr-1").status, 429, "Repeat ratings are blocked during the configured cooldown");
+      setFakeClock("2026-11-30T12:00:00.000Z");
+      assertEqual(mockServerHandle("POST", "/student/ratings", ratingRequest, "aplus-mock-usr-1").status, 201, "Rating becomes available after the configured cooldown");
       clearFakeClock();
     },
   },
   {
     id: "sc-27-dean-response-privacy-scan",
-    title: "Scenario 27: Dean Responses Contain No AI Scores or Student Identities",
+    title: "Scenario 27: Dean Analytics and Reports Contain No AI Scores or Student Identities",
     category: "Security & Permissions",
     run: async () => {
       mockDb.resetToSeed();
       const token = "aplus-mock-usr-9";
-      for (const path of ["/dean/overview/summary", "/dean/departments", "/dean/departments/dept-1", "/dean/analytics?period=all_time", "/dean/reports?period=all_time", "/dean/settings", "/dean/profile"]) {
+      for (const path of ["/dean/overview/summary", "/dean/departments", "/dean/analytics?period=all_time", "/dean/settings", "/dean/profile"]) {
         const response = mockServerHandle("GET", path, null, token);
         assertEqual(response.status, 200, `${path} returns 200`);
         assertEqual(scanForbiddenKeys(response.data, /ai_score/i).length, 0, `${path} exposes no AI score`);
         assertEqual(scanForbiddenKeys(response.data, /student(_id|_name|_email|_identity)?$/i).length, 0, `${path} exposes no student identity`);
       }
+      const reports = mockServerHandle("GET", "/dean/reports?period=all_time", null, token);
+      assertEqual(reports.status, 200, "Dean reports return successfully");
+      assertEqual(scanForbiddenKeys(reports.data, /ai_score/i).length, 0, "Dean reports expose no AI score");
+      assert(reports.data.at_risk_students.every((student) => student.student_name), "At-risk report rows identify the student for the dean");
+      assert(reports.data.doctor_ratings.flatMap((row) => row.feedback_comments).every((comment) => comment.student_name), "Dean feedback comments identify their authors");
+      const detail = mockServerHandle("GET", "/dean/departments/dept-1", null, token);
+      assertEqual(detail.status, 200, "Department detail returns real department data");
+      assert(detail.data.top_students[0]?.full_name, "Department detail includes the real top-student name");
+      assert(detail.data.at_risk_students.every((student) => student.student_name), "At-risk rows include the relevant student name");
     },
   },
   /* -------------------------------------------------------------
@@ -2018,6 +2122,76 @@ export const SCENARIOS = [
       assert(adminAnnounce.data.some((m) => m.subject === "Midterm Guidance"), "Admin received dean announcement");
 
       clearFakeClock();
+    },
+  },
+  {
+    id: "sc-course-market-guidance",
+    title: "Doctor Publishes Course Market Guidance",
+    category: "Courses",
+    async run() {
+      mockDb.resetToSeed();
+      assertEqual(AI_LEVEL_2_MARKET_CONTENT.length, 6, "Starter guidance covers all six uploaded AI Level 2 subjects");
+      assert(AI_LEVEL_2_MARKET_CONTENT.every((item) => item.resources.length > 0), "Every subject links to its uploaded lecture materials");
+      assert(getCourseMarketTemplate({ title: "Probability and Statistics" }), "Scanned probability lectures resolve to the correct market content");
+
+      const doctorToken = "aplus-mock-usr-6";
+      const otherDoctorToken = "aplus-mock-usr-7";
+      const studentToken = "aplus-mock-usr-1";
+      const draft = {
+        why_important: "This course builds practical foundations.",
+        department_importance: "These foundations support future AI and software courses.",
+        recommended_courses: ["Algorithms"],
+        projects: ["Build and test a small course project."],
+        resources: [],
+        published: true,
+        agreement_confirmed: false,
+      };
+
+      const rejectedPublish = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        draft,
+        doctorToken,
+      );
+      assertEqual(rejectedPublish.status, 422, "Publishing requires department-head agreement");
+
+      const crossCourseWrite = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        { ...draft, agreement_confirmed: true },
+        otherDoctorToken,
+      );
+      assertEqual(crossCourseWrite.status, 404, "A doctor cannot edit another doctor's course market");
+
+      const savedDraft = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        { ...draft, published: false },
+        doctorToken,
+      );
+      assertEqual(savedDraft.status, 200, "Doctor can save market guidance as a draft");
+      const studentBeforePublish = mockServerHandle(
+        "GET",
+        "/student/courses/crs-a",
+        null,
+        studentToken,
+      );
+      assertEqual(studentBeforePublish.data.market, null, "Students do not receive unpublished market drafts");
+
+      const published = mockServerHandle(
+        "PUT",
+        "/doctor/courses/crs-a/market",
+        { ...draft, agreement_confirmed: true },
+        doctorToken,
+      );
+      assertEqual(published.status, 200, "Doctor publishes guidance after confirming agreement");
+      const studentAfterPublish = mockServerHandle(
+        "GET",
+        "/student/courses/crs-a",
+        null,
+        studentToken,
+      );
+      assertEqual(studentAfterPublish.data.market.why_important, draft.why_important, "Enrolled students see published course guidance");
     },
   },
 ];

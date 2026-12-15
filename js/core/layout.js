@@ -86,13 +86,13 @@ export function initLayout({ role = "student", navItems = [], activePage = "", p
 
   const pageTitle = currentNavItem ? currentNavItem.label : explicitPageTitle || branding.wordmark;
   const currentUser = user || getCurrentUser() || { full_name: "User", role };
+  const displayName = role === "doctor"
+    ? `${STRINGS.profile.doctorPrefix} ${currentUser.full_name.replace(/^Dr\.?\s*/i, "").trim()}`
+    : currentUser.full_name;
   let profilePrefix = "";
   if (role === "student" && STRINGS.profile.studentPrefix) {
     profilePrefix = `${STRINGS.profile.studentPrefix} `;
-  } else if (role === "doctor" && STRINGS.profile.doctorPrefix) {
-    profilePrefix = `${STRINGS.profile.doctorPrefix} `;
   }
-  // department_admin and super_admin display user's name only, without title prefix
 
   // 1. Render layout DOM scaffold
   shellEl.className = "app-shell";
@@ -141,7 +141,7 @@ export function initLayout({ role = "student", navItems = [], activePage = "", p
 
       <div class="sidebar-footer">
         <a href="profile.html" class="sidebar-profile-link" ${activePage === "profile" ? 'aria-current="page"' : ""}>
-          <span class="sidebar-profile-name" title="${escapeHtml(currentUser.full_name)}">${profilePrefix}${escapeHtml(currentUser.full_name)}</span>
+          <span class="sidebar-profile-name" title="${escapeHtml(displayName)}">${profilePrefix}${escapeHtml(displayName)}</span>
         </a>
       </div>
     </aside>
@@ -191,7 +191,7 @@ export function initLayout({ role = "student", navItems = [], activePage = "", p
               <div class="user-avatar" aria-hidden="true">
                 ${getInitials(currentUser.full_name)}
               </div>
-              <span class="user-name">${escapeHtml(currentUser.full_name)}</span>
+              <span class="user-name">${escapeHtml(displayName)}</span>
               <svg class="user-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"></polyline>
               </svg>
@@ -199,7 +199,7 @@ export function initLayout({ role = "student", navItems = [], activePage = "", p
 
             <div id="user-dropdown" class="dropdown-panel user-dropdown" hidden role="menu">
               <div class="user-dropdown-header">
-                <p class="user-dropdown-name">${escapeHtml(currentUser.full_name)}</p>
+                <p class="user-dropdown-name">${escapeHtml(displayName)}</p>
                 <p class="user-dropdown-role">${STRINGS.roles[role] || role}</p>
               </div>
               <ul class="user-dropdown-menu">

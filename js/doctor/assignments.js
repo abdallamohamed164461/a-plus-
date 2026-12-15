@@ -3,7 +3,7 @@
  * Depends on: doctor API, shared layout, and shared UI components.
  */
 
-import { createDoctorAssignment, getDoctorAssignments, getDoctorCourses } from "../api/doctor-api.js";
+import { createDoctorAssignment, getDoctorAssignments, getDoctorCourses, updateDoctorAssignment } from "../api/doctor-api.js";
 import { initDoctorPage } from "../core/layout.js";
 import { STRINGS } from "../config/strings.js";
 import { createFormField, showFieldErrors } from "../components/form-field.js";
@@ -18,6 +18,7 @@ const root = document.getElementById("page-content");
 let assignments = [];
 let courses = [];
 let selectedCourseId = "";
+let editingAssignmentId = "";
 
 /** Mounts the doctor's shell and loads their courses and assignments. */
 async function start() {
@@ -149,8 +150,74 @@ function createAssignmentCard(assignment, index) {
   link.className = "btn btn-secondary";
   link.href = `assignment.html?id=${encodeURIComponent(assignment.id)}`;
   link.textContent = STRINGS.assignments.openSubmissions;
-  card.append(heading, meta, counts, link);
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "btn btn-secondary";
+  edit.textContent = STRINGS.assignments.edit;
+  edit.addEventListener("click", () => {
+    editingAssignmentId = assignment.id;
+    renderAssignments();
+  });
+  card.append(heading, meta, counts, link, edit);
+  if (editingAssignmentId === assignment.id) {
+    card.append(createAssignmentEditForm(assignment));
+  }
   return card;
+}
+
+/** Creates an inline form for editing a published assignment. */
+function createAssignmentEditForm(assignment) {
+  const form = document.createElement("form");
+  form.className = "card page-stack";
+  const heading = document.createElement("h3");
+  heading.textContent = STRINGS.assignments.edit;
+  const titleField = createFormField({ label: STRINGS.assignments.title, name: "title", required: true });
+  titleField.querySelector("input").value = assignment.title;
+  const descriptionField = createFormField({ label: STRINGS.assignments.description, name: "description", multiline: true });
+  descriptionField.querySelector("textarea").value = assignment.description || "";
+  const solutionField = createFormField({ label: "Reference Solution (Model Answer – AI/Doctor only)", name: "reference_solution", multiline: true });
+  solutionField.querySelector("textarea").value = assignment.reference_solution || "";
+  const dueField = createFormField({ label: STRINGS.assignments.dueDate, name: "due_date", type: "datetime-local", required: true });
+  dueField.querySelector("input").value = toLocalDateTime(new Date(assignment.due_date));
+  const gradeField = createFormField({ label: STRINGS.assignments.maxGrade, name: "max_grade", type: "number", required: true });
+  gradeField.querySelector("input").min = "1";
+  gradeField.querySelector("input").step = "1";
+  gradeField.querySelector("input").value = String(assignment.max_grade);
+  const error = createFormMessage();
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.className = "btn btn-primary";
+  submit.textContent = STRINGS.assignments.saveChanges;
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "btn btn-secondary";
+  cancel.textContent = STRINGS.assignments.cancelEdit;
+  cancel.addEventListener("click", () => {
+    editingAssignmentId = "";
+    renderAssignments();
+  });
+  form.append(heading, titleField, descriptionField, solutionField, dueField, gradeField, error, submit, cancel);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    submit.disabled = true;
+    try {
+      await updateDoctorAssignment(assignment.id, {
+        title: String(data.get("title")).trim(),
+        description: String(data.get("description")),
+        reference_solution: String(data.get("reference_solution") || ""),
+        due_date: new Date(String(data.get("due_date"))).toISOString(),
+        max_grade: Number(data.get("max_grade")),
+      });
+      editingAssignmentId = "";
+      showToast(STRINGS.assignments.updated, { kind: "success" });
+      await loadAssignments();
+    } catch (requestError) {
+      showFieldErrors(form, requestError, error);
+      submit.disabled = false;
+    }
+  });
+  return form;
 }
 
 /** Creates a hidden form-level validation message for unmapped API errors. */
@@ -159,6 +226,12 @@ function createFormMessage() {
   message.className = "form-message";
   message.hidden = true;
   return message;
+}
+
+/** Converts a date into the local datetime-local control's value format. */
+function toLocalDateTime(date) {
+  const offset = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
 
 start();

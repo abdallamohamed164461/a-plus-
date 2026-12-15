@@ -49,6 +49,7 @@ function buildSeedSnapshot() {
     departments:          JSON.parse(JSON.stringify(SEED_DEPARTMENTS)),
     users:                JSON.parse(JSON.stringify(SEED_USERS)),
     courses:              JSON.parse(JSON.stringify(SEED_COURSES)),
+    course_markets:       [],
     enrollments:          JSON.parse(JSON.stringify(SEED_ENROLLMENTS)),
     lectures:             JSON.parse(JSON.stringify(SEED_LECTURES)),
     sections:             JSON.parse(JSON.stringify(SEED_SECTIONS)),

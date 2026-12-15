@@ -1,19 +1,8 @@
-<div align="center">
 
-# A Plus (A+)
-
-### A modern college Learning Management System
 
 Four role-based portals, instant AI feedback on submissions, and automated attendance warnings, built around **n8n automation** with **pure HTML, CSS, and vanilla JavaScript**. Zero libraries, zero build tools.
 
-![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white)
-![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript_ES_Modules-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
-![n8n](https://img.shields.io/badge/n8n-EA4B71?style=flat-square&logo=n8n&logoColor=white)
-![Dependencies](https://img.shields.io/badge/dependencies-0-2E9E5B?style=flat-square)
-![Endpoints](https://img.shields.io/badge/mock_API_endpoints-86-1F4B7F?style=flat-square)
 
-</div>
 
 ---
 
@@ -290,13 +279,7 @@ See [`docs/manual-test-guide.md`](./docs/manual-test-guide.md) for per-page chec
 
 ## 🗺️ Roadmap
 
-- [x] Student and Doctor portals
-- [x] Mock backend with 86 endpoints and automated tests
-- [x] Design system with motion and accessibility support
-- [x] Department Admin and Dean portals (provisioning, announcements, reports)
-- [ ] Department Admin and Dean dashboards (full content)
-- [ ] Live FastAPI + MySQL backend
-- [ ] Full n8n integration with the live backend (notifications, AI agents)
+
 
 ---
 

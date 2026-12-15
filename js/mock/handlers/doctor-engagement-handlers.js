@@ -475,6 +475,14 @@ export function handleDoctorRatings(db, user) {
       { metric: "Section Quality",         score: sectionAvg },
     ],
     lecture_ratings: lectureRatingsByLecture,
+    lecture_feedbacks: lectureRatings.map((rating) => ({
+      lecture_id: rating.target_id,
+      course_code: db.courses.find((course) => course.id === rating.course_id)?.code ?? "",
+      score: rating.score,
+      comment: rating.comment ?? null,
+      date: rating.created_at,
+      created_at: rating.created_at,
+    })),
     section_ratings: sectionRatingsBySection,
     // Comments returned WITHOUT student_id (anonymity enforced here)
     anonymous_comments: allRatings

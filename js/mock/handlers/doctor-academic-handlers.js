@@ -89,6 +89,60 @@ export function handleDoctorCourse(db, user, courseId) {
   return ok(formatCourseForDoctor(db, course, true));
 }
 
+/** Saves course-market guidance and publishes it only after department-head confirmation. */
+export function handleDoctorSaveCourseMarket(db, user, courseId, body) {
+  const course = db.courses.find((item) =>
+    (item.id === courseId || item.code.toLowerCase() === courseId.toLowerCase()) &&
+    item.doctor_id === user.id
+  );
+  if (!course) return err404("Course");
+  if (!body?.why_important?.trim()) return err422({ why_important: "Explain why this course matters." });
+  if (!body?.department_importance?.trim()) return err422({ department_importance: "Explain the course's importance to the department." });
+  if (body.published && !body.agreement_confirmed) {
+    return err422({ agreement_confirmed: "Confirm the department-head agreement before publishing." });
+  }
+  if (body.published && (!body.recommended_courses?.length || !body.projects?.length)) {
+    return err422({ recommended_courses: "Add at least one recommended course and project idea." });
+  }
+
+  const market = {
+    course_id: course.id,
+    why_important: body.why_important.trim(),
+    department_importance: body.department_importance.trim(),
+    recommended_courses: Array.isArray(body.recommended_courses) ? body.recommended_courses : [],
+    projects: Array.isArray(body.projects) ? body.projects : [],
+    resources: Array.isArray(body.resources) ? body.resources : [],
+    published: Boolean(body.published),
+    agreement_confirmed: Boolean(body.agreement_confirmed),
+    published_by: body.published ? user.id : null,
+    published_at: body.published ? getNow().toISOString() : null,
+  };
+  const current = (db.course_markets ||= []).find((item) => item.course_id === course.id);
+  if (current) Object.assign(current, market);
+  else db.course_markets.push({ id: generateId("market"), ...market });
+  mockDb.save(db);
+  return ok(current || db.course_markets.at(-1));
+}
+
+/** Adds a resource link to an owned course's market content. */
+export function handleDoctorAddCourseMarketResource(db, user, courseId, body) {
+  const course = db.courses.find((item) =>
+    (item.id === courseId || item.code.toLowerCase() === courseId.toLowerCase()) &&
+    item.doctor_id === user.id
+  );
+  if (!course) return err404("Course");
+  if (!body?.title?.trim() || !body?.url?.trim()) return err422({ title: "A resource title and URL are required." });
+  if (!body.url.trim().startsWith("/") && !/^https?:\/\//i.test(body.url.trim())) {
+    return err422({ url: "Use an HTTP(S) link or uploaded file path." });
+  }
+  return ok({ title: body.title.trim(), url: body.url.trim() }, 201);
+}
+
+/** Makes the mock-only file-upload limitation explicit instead of faking a stored file. */
+export function handleDoctorUploadLecturePdf() {
+  return fail(501, "PDF uploads require the live backend.");
+}
+
 /** Formats one owned course for doctor-facing responses. */
 export function formatCourseForDoctor(db, course, includeLectures = false) {
   const enrolled      = db.enrollments.filter((e) => e.course_id === course.id).length;
@@ -106,6 +160,7 @@ export function formatCourseForDoctor(db, course, includeLectures = false) {
     room:               course.room,
   };
   if (includeLectures) {
+    formatted.market = (db.course_markets || []).find((market) => market.course_id === course.id) || null;
     formatted.lectures = db.lectures
       .filter((lecture) => lecture.course_id === course.id)
       .sort((a, b) => a.number - b.number)
@@ -152,6 +207,7 @@ export function handleDoctorCreateAssignment(db, user, body) {
     course_id: body.course_id,
     title: body.title.trim(),
     description: body.description?.trim() || "",
+    reference_solution: body.reference_solution?.trim() || "",
     due_date: body.due_date || getNow().toISOString(),
     max_grade: Number(body.max_grade) || 20,
     created_at: getNow().toISOString(),
@@ -171,8 +227,12 @@ export function handleDoctorUpdateAssignment(db, user, assignmentId, body) {
   if (body?.max_grade !== undefined && (!Number.isFinite(Number(body.max_grade)) || Number(body.max_grade) <= 0)) {
     return err422({ max_grade: "max_grade must be greater than zero." });
   }
-  ["title", "description", "due_date", "max_grade"].forEach((field) => {
-    if (body?.[field] !== undefined) assignment[field] = field === "title" || field === "description" ? body[field].trim() : body[field];
+  ["title", "description", "reference_solution", "due_date", "max_grade"].forEach((field) => {
+    if (body?.[field] !== undefined) {
+      assignment[field] = ["title", "description", "reference_solution"].includes(field)
+        ? body[field].trim()
+        : body[field];
+    }
   });
   mockDb.save(db);
   return ok(formatAssignmentForDoctor(db, assignment));
@@ -353,6 +413,7 @@ export function formatAssignmentForDoctor(db, asg) {
     course_id:           asg.course_id,
     title:               asg.title,
     description:         asg.description,
+    reference_solution:  asg.reference_solution ?? "",
     due_date:            asg.due_date,
     max_grade:           asg.max_grade,
     total_submissions:   subs.length,
@@ -453,14 +514,22 @@ export function handleDoctorCreateQuiz(db, user, body) {
   if (!body?.title?.trim())        return err422({ title: "Title is required." });
   if (!body?.course_id)            return err422({ course_id: "course_id is required." });
   if (!doctorOwnsCourse(db, user.id, body.course_id)) return err403();
+  if (!Array.isArray(body.questions) || body.questions.length === 0) {
+    return err422({ questions: "A quiz must contain at least one question." });
+  }
+  const availableFrom = new Date(body.available_from);
+  const availableTo = new Date(body.available_to);
+  if (!Number.isFinite(availableFrom.getTime()) || !Number.isFinite(availableTo.getTime()) || availableTo <= availableFrom) {
+    return err422({ available_to: "Must be after the opening time." });
+  }
 
   const quiz = {
     id:               generateId("qz"),
     course_id:        body.course_id,
     title:            body.title.trim(),
     duration_minutes: Number(body.duration_minutes) || 20,
-    available_from:   body.available_from,
-    available_to:     body.available_to,
+    available_from:   availableFrom.toISOString(),
+    available_to:     availableTo.toISOString(),
     questions:        body.questions ?? [],
   };
   db.quizzes.push(quiz);
@@ -474,8 +543,24 @@ export function handleDoctorUpdateQuiz(db, user, quizId, body) {
   if (!quiz) return err404("Quiz");
   if (!doctorOwnsCourse(db, user.id, quiz.course_id)) return err403();
   if (body?.title !== undefined && !body.title.trim()) return err422({ title: "Quiz title cannot be empty." });
+  if (body?.questions !== undefined && (!Array.isArray(body.questions) || body.questions.length === 0)) {
+    return err422({ questions: "A quiz must contain at least one question." });
+  }
+  const availableFrom = new Date(body?.available_from ?? quiz.available_from);
+  const availableTo = new Date(body?.available_to ?? quiz.available_to);
+  if (!Number.isFinite(availableFrom.getTime()) || !Number.isFinite(availableTo.getTime()) || availableTo <= availableFrom) {
+    return err422({ available_to: "Must be after the opening time." });
+  }
   ["title", "duration_minutes", "available_from", "available_to", "questions"].forEach((field) => {
-    if (body?.[field] !== undefined) quiz[field] = field === "title" ? body[field].trim() : body[field];
+    if (body?.[field] !== undefined) {
+      quiz[field] = field === "title"
+        ? body[field].trim()
+        : field === "available_from"
+          ? availableFrom.toISOString()
+          : field === "available_to"
+            ? availableTo.toISOString()
+            : body[field];
+    }
   });
   mockDb.save(db);
   return ok(formatQuizForDoctor(db, quiz, getNow()));
@@ -502,6 +587,7 @@ export function formatQuizForDoctor(db, quiz, now) {
     duration_minutes: quiz.duration_minutes,
     available_from:   quiz.available_from,
     available_to:     quiz.available_to,
+    questions:        quiz.questions,
     status,
     total_enrolled:   enrolled,
     completed_count:  attempts.length,

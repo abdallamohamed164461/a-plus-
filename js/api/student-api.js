@@ -67,7 +67,8 @@ export async function getCourses() {
  *   room: string,
  *   doctor_id: string,
  *   lectures: Array<{ id: string, number: number, title: string, date: string, material_url: string|null }>,
- *   sections: Array<{ id: string, number: number, title: string, date: string|null, material_url: string|null }>
+ *   sections: Array<{ id: string, number: number, title: string, date: string|null, material_url: string|null }>,
+ *   market: object|null
  * }|null>}
  */
 export async function getCourse(id) {
@@ -276,6 +277,11 @@ export async function deleteTodo(id) {
  *   department_name: string,
  *   current_month: string,
  *   points_reset_date: string,
+ *   award_rules: {
+ *     submission: number,
+ *     quiz: number,
+ *     attendance: number
+ *   },
  *   monthly_top_3: Array<{
  *     rank: number,
  *     name: string,

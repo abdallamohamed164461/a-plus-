@@ -4,12 +4,13 @@ import secrets
 import uuid
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.clock import now
 from app.core.errors import api_error
+from app.core.names import canonical_doctor_name, doctor_display_name
 from app.core.security import hash_password
 from app.db.session import get_db
 from app.deps.auth import require_role
@@ -117,6 +118,15 @@ def _require_dept_user(db: Session, user_id: str, dept_id: str | None, expected_
     return target
 
 
+def _require_course_doctor(db: Session, doctor_id: str) -> User:
+    doctor = db.get(User, doctor_id)
+    if doctor is None or doctor.role != "doctor":
+        raise api_error(404, "Doctor not found.")
+    if doctor.disabled:
+        raise api_error(422, "Disabled doctors cannot be assigned to courses.")
+    return doctor
+
+
 @router.get("/dashboard/summary")
 def get_dashboard_summary(
     user: User = Depends(require_role("department_admin")),
@@ -143,14 +153,86 @@ def get_dashboard_summary(
         or 0
     )
     dept = db.get(Department, user.department_id) if user.department_id else None
+    course_ids = list(
+        db.scalars(select(Course.id).where(Course.department_id == user.department_id)).all()
+    )
+    setting = _get_settings(db)
+
+    attendance_records = db.scalars(
+        select(AttendanceRecord)
+        .join(AttendanceSession, AttendanceRecord.session_id == AttendanceSession.id)
+        .where(AttendanceSession.course_id.in_(course_ids))
+    ).all() if course_ids else []
+    total_attendance_records = len(attendance_records)
+    present_attendance_records = sum(
+        1 for record in attendance_records if record.status == "present"
+    )
+    avg_attendance_rate = (
+        round((present_attendance_records / total_attendance_records) * 100)
+        if total_attendance_records
+        else 100
+    )
+
+    at_risk_students = []
+    for course_id in course_ids:
+        course = db.get(Course, course_id)
+        student_ids = list(
+            db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == course_id)).all()
+        )
+        for student_id in set(student_ids):
+            absent_count = db.scalar(
+                select(func.count(AttendanceRecord.id))
+                .join(AttendanceSession, AttendanceRecord.session_id == AttendanceSession.id)
+                .where(
+                    AttendanceSession.course_id == course_id,
+                    AttendanceRecord.student_id == student_id,
+                    AttendanceRecord.status == "absent",
+                )
+            ) or 0
+            if absent_count >= setting.absence_warning_threshold:
+                student = db.get(User, student_id)
+                at_risk_students.append({
+                    "student_id": student_id,
+                    "full_name": student.full_name if student else "",
+                    "course_code": course.code if course else "",
+                    "absence_count": int(absent_count),
+                })
+
+    month_key = _utc_naive().strftime("%Y-%m")
+    dept_students = db.scalars(
+        select(User).where(
+            User.department_id == user.department_id,
+            User.role == "student",
+            User.disabled.is_(False),
+        )
+    ).all()
+    top_students = []
+    for student in dept_students:
+        points = db.scalar(
+            select(func.coalesce(func.sum(PointsLedger.points), 0)).where(
+                PointsLedger.student_id == student.id,
+                PointsLedger.month == month_key,
+            )
+        ) or 0
+        top_students.append({
+            "student_id": student.id,
+            "full_name": student.full_name,
+            "points": int(points),
+        })
+    top_students.sort(key=lambda item: (-item["points"], item["full_name"]))
+    top_students = [
+        {**student, "rank": index + 1}
+        for index, student in enumerate(top_students[:3])
+    ]
+
     return {
         "dept_name": dept.name if dept else "",
         "student_count": int(students_count),
         "doctor_count": int(doctors_count),
         "course_count": int(courses_count),
-        "avg_attendance_rate": 100,
-        "at_risk_students": [],
-        "top_students": [],
+        "avg_attendance_rate": int(avg_attendance_rate),
+        "at_risk_students": at_risk_students,
+        "top_students": top_students,
         "students_count": int(students_count),
         "doctors_count": int(doctors_count),
         "courses_count": int(courses_count),
@@ -192,7 +274,7 @@ def get_students(
     for e in enrollments:
         c = all_courses.get(e.course_id)
         if c:
-            by_student.setdefault(e.student_id, []).append({"id": c.id, "code": c.code, "title": c.title})
+            by_student.setdefault(e.student_id, []).append(c.code)
     return [
         {
             "id": s.id,
@@ -296,7 +378,24 @@ def get_doctors(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    stmt = select(User).where(User.department_id == user.department_id, User.role == "doctor")
+    courses = db.scalars(
+        select(Course).where(Course.department_id == user.department_id)
+    ).all()
+    if course_id:
+        course = next((item for item in courses if item.id == course_id), None)
+        if course is None:
+            raise api_error(403, "Forbidden: course belongs to another department.")
+        doctor_ids = [course.doctor_id] if course.doctor_id else []
+        stmt = select(User).where(User.id.in_(doctor_ids), User.role == "doctor")
+    else:
+        assigned_doctor_ids = {course.doctor_id for course in courses if course.doctor_id}
+        stmt = select(User).where(
+            User.role == "doctor",
+            or_(
+                User.department_id == user.department_id,
+                User.id.in_(assigned_doctor_ids),
+            ),
+        )
     if search:
         term = f"%{search.strip()}%"
         stmt = stmt.where(
@@ -309,22 +408,17 @@ def get_doctors(
     elif status == "disabled":
         stmt = stmt.where(User.disabled.is_(True))
     doctors = db.scalars(stmt.order_by(User.full_name)).all()
-    courses = db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
-    if course_id:
-        course = next((c for c in courses if c.id == course_id), None)
-        if course is None:
-            raise api_error(403, "Forbidden: course belongs to another department.")
-        doctors = [doctor for doctor in doctors if course.doctor_id == doctor.id]
     by_doctor: dict[str, list[dict]] = {}
     for c in courses:
         by_doctor.setdefault(c.doctor_id, []).append({"id": c.id, "code": c.code, "title": c.title})
     return [
         {
             "id": d.id,
-            "full_name": d.full_name,
+            "full_name": doctor_display_name(d.full_name),
             "email": d.email,
             "university_id": d.university_id,
             "disabled": d.disabled,
+            "is_external": d.department_id != user.department_id,
             "courses": by_doctor.get(d.id, []),
         }
         for d in doctors
@@ -342,7 +436,7 @@ def create_doctor(
         id=f"usr-{uuid.uuid4().hex[:12]}",
         email=payload.email.strip().lower(),
         password_hash=hash_password(temp_password),
-        full_name=payload.full_name.strip(),
+        full_name=canonical_doctor_name(payload.full_name),
         role="doctor",
         department_id=user.department_id,
         university_id=payload.university_id,
@@ -357,7 +451,7 @@ def create_doctor(
         raise api_error(409, "Email or university ID already exists.")
     return {
         "id": doctor.id,
-        "full_name": doctor.full_name,
+        "full_name": doctor_display_name(doctor.full_name),
         "email": doctor.email,
         "temporary_password": temp_password,
     }
@@ -372,9 +466,9 @@ def update_doctor(
 ) -> dict:
     doctor = _require_dept_user(db, doctor_id, user.department_id, "doctor")
     if payload.full_name is not None:
-        doctor.full_name = payload.full_name.strip()
+        doctor.full_name = canonical_doctor_name(payload.full_name)
     db.commit()
-    return {"id": doctor.id, "full_name": doctor.full_name}
+    return {"id": doctor.id, "full_name": doctor_display_name(doctor.full_name)}
 
 
 @router.post("/doctors/{doctor_id}/deactivate")
@@ -407,18 +501,30 @@ def get_courses(
     db: Session = Depends(get_db),
 ) -> list[dict]:
     courses = db.scalars(select(Course).where(Course.department_id == user.department_id)).all()
+    doctor_ids = list({course.doctor_id for course in courses if course.doctor_id})
+    doctors = {
+        doctor.id: doctor
+        for doctor in db.scalars(select(User).where(User.id.in_(doctor_ids))).all()
+    } if doctor_ids else {}
     return [
         {
             "id": c.id,
             "code": c.code,
             "title": c.title,
             "doctor_id": c.doctor_id,
+            "doctor": doctor_display_name(doctors[c.doctor_id].full_name) if c.doctor_id in doctors else "",
+            "student_count": db.scalar(
+                select(func.count(func.distinct(Enrollment.student_id))).where(
+                    Enrollment.course_id == c.id
+                )
+            ) or 0,
+            "color": f"course-color-{index % 6 + 1}",
             "credit_hours": c.credit_hours,
             "schedule": c.schedule,
             "room": c.room,
             "total_lectures": c.total_lectures,
         }
-        for c in courses
+        for index, c in enumerate(courses)
     ]
 
 
@@ -428,7 +534,7 @@ def create_course(
     user: User = Depends(require_role("department_admin")),
     db: Session = Depends(get_db),
 ) -> dict:
-    _require_dept_user(db, payload.doctor_id, user.department_id, "doctor")
+    _require_course_doctor(db, payload.doctor_id)
     course = Course(
         id=f"crs-{uuid.uuid4().hex[:12]}",
         code=payload.code.strip().upper(),
@@ -462,7 +568,7 @@ def update_course(
     if course.department_id != user.department_id:
         raise api_error(403, "Forbidden: course belongs to another department.")
     if payload.doctor_id is not None:
-        _require_dept_user(db, payload.doctor_id, user.department_id, "doctor")
+        _require_course_doctor(db, payload.doctor_id)
         course.doctor_id = payload.doctor_id
     if payload.title is not None:
         course.title = payload.title.strip()

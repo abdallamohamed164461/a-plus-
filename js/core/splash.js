@@ -51,8 +51,11 @@ function buildWelcomeHeading(showUserName) {
   if (!showUserName) return STRINGS.splash.welcome;
   const user = getCurrentUser();
   if (!user?.full_name) return STRINGS.splash.welcome;
-  const firstName = String(user.full_name).trim().split(/\s+/)[0];
-  return STRINGS.splash.welcomeBackName(firstName);
+  const fullName = String(user.full_name).trim().replace(/^Dr\.?\s*/i, "");
+  const displayName = user.role === "student"
+    ? fullName
+    : `${STRINGS.profile.doctorPrefix} ${fullName}`;
+  return STRINGS.splash.welcomeBackName(displayName);
 }
 
 /** Creates heading words with staggered reveal animation. */
