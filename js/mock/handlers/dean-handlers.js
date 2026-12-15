@@ -15,15 +15,22 @@ import {
 import { generateTempPassword } from "./admin-account-handlers.js";
 import { buildDeanAnalytics, buildDeanReports, resolvePeriod } from "../dean-analytics-service.js";
 
+function getStudentLevel(user) {
+  return user.academic_level ?? user.level ?? null;
+}
+
 /** GET /dean/analytics */
 export function handleDeanAnalytics(db, _user, searchParams) {
-  if (searchParams.has("period") && !["this_month", "last_30_days", "all_time"].includes(searchParams.get("period"))) return err422({ period: "Must be this_month, last_30_days, or all_time." });
-  return ok(buildDeanAnalytics(db, resolvePeriod(searchParams.get("period"))));
+  if (searchParams.has("period") && !["last_week", "last_30_days", "all_time"].includes(searchParams.get("period"))) return err422({ period: "Must be last_week, last_30_days, or all_time." });
+  const level = searchParams.get("level");
+  const availableLevels = new Set(db.users.filter((user) => user.role === "student" && !user.disabled && getStudentLevel(user) != null).map((user) => String(getStudentLevel(user))));
+  if (level && !availableLevels.has(level)) return err422({ level: "Choose an available academic level." });
+  return ok(buildDeanAnalytics(db, resolvePeriod(searchParams.get("period")), level || null));
 }
 
 /** GET /dean/reports */
 export function handleDeanReports(db, _user, searchParams) {
-  if (searchParams.has("period") && !["this_month", "last_30_days", "all_time"].includes(searchParams.get("period"))) return err422({ period: "Must be this_month, last_30_days, or all_time." });
+  if (searchParams.has("period") && !["last_week", "last_30_days", "all_time"].includes(searchParams.get("period"))) return err422({ period: "Must be last_week, last_30_days, or all_time." });
   return ok(buildDeanReports(db, resolvePeriod(searchParams.get("period"))));
 }
 
@@ -44,6 +51,7 @@ export function handleDeanOverview(db, _user) {
 
   const departments = db.departments.map((d) => {
     const deptCourses = db.courses.filter((c) => c.department_id === d.id);
+    const assignedDoctorIds = new Set(deptCourses.map((course) => course.doctor_id).filter(Boolean));
     const sessionIds = db.attendance_sessions
       .filter((s) => deptCourses.some((c) => c.id === s.course_id))
       .map((s) => s.id);
@@ -56,7 +64,7 @@ export function handleDeanOverview(db, _user) {
       name: d.name,
       code: d.code,
       student_count: db.users.filter((u) => u.role === "student" && u.department_id === d.id && !u.disabled).length,
-      doctor_count: db.users.filter((u) => u.role === "doctor" && u.department_id === d.id && !u.disabled).length,
+      doctor_count: db.users.filter((doctor) => doctor.role === "doctor" && !doctor.disabled && assignedDoctorIds.has(doctor.id)).length,
       course_count: deptCourses.length,
       avg_attendance_rate: avgAttendance,
     };
@@ -70,6 +78,7 @@ export function handleDeanOverview(db, _user) {
     college_avg_attendance: collegeAvgAttendance,
     college_avg_grade: collegeAvgGrade,
     departments,
+    academic_levels: [...new Set(db.users.filter((user) => user.role === "student" && !user.disabled && getStudentLevel(user) != null).map((user) => String(getStudentLevel(user))))].sort(),
   });
 }
 
@@ -77,13 +86,18 @@ export function handleDeanOverview(db, _user) {
 export function handleDeanDepartments(db, _user) {
   const departments = db.departments.map((d) => {
     const admin = db.users.find((u) => u.role === "department_admin" && u.department_id === d.id);
+    const deptCourses = db.courses.filter((course) => course.department_id === d.id);
+    const assignedDoctorIds = new Set(deptCourses.map((course) => course.doctor_id).filter(Boolean));
     return {
       id: d.id,
       name: d.name,
       code: d.code,
       student_count: db.users.filter((u) => u.role === "student" && u.department_id === d.id && !u.disabled).length,
-      doctor_count: db.users.filter((u) => u.role === "doctor" && u.department_id === d.id && !u.disabled).length,
-      course_count: db.courses.filter((c) => c.department_id === d.id).length,
+      doctor_count: db.users.filter((doctor) => doctor.role === "doctor" && !doctor.disabled && assignedDoctorIds.has(doctor.id)).length,
+      course_count: deptCourses.length,
+      courses: deptCourses
+        .sort((a, b) => a.code.localeCompare(b.code))
+        .map((course) => ({ id: course.id, code: course.code, title: course.title })),
       admin: admin ? admin.full_name : null,
     };
   });
@@ -157,8 +171,9 @@ export function handleDeanDepartmentDetail(db, _user, deptId) {
   if (!dept) return err404("Department");
 
   const deptStudents = db.users.filter((u) => u.role === "student" && u.department_id === dept.id && !u.disabled);
-  const deptDoctors  = db.users.filter((u) => u.role === "doctor" && u.department_id === dept.id && !u.disabled);
   const deptCourses  = db.courses.filter((c) => c.department_id === dept.id);
+  const assignedDoctorIds = new Set(deptCourses.map((course) => course.doctor_id).filter(Boolean));
+  const deptDoctors = db.users.filter((doctor) => doctor.role === "doctor" && !doctor.disabled && assignedDoctorIds.has(doctor.id));
 
   const deptCourseIds = deptCourses.map((c) => c.id);
   const sessionIds = db.attendance_sessions
@@ -166,12 +181,13 @@ export function handleDeanDepartmentDetail(db, _user, deptId) {
     .map((s) => s.id);
   const records = db.attendance_records.filter((r) => sessionIds.includes(r.session_id));
   const attendedCount = records.filter((r) => r.status === "present").length;
-  const avgAttendanceRate = records.length > 0 ? Math.round((attendedCount / records.length) * 1000) / 10 : 100;
+  const avgAttendanceRate = records.length > 0 ? Math.round((attendedCount / records.length) * 1000) / 10 : null;
 
   const threshold = db.settings?.absence_warning_threshold ?? ABSENCE_WARNING_THRESHOLD;
   const atRiskStudents = [];
-  for (const student of deptStudents) {
-    for (const course of deptCourses) {
+  for (const course of deptCourses) {
+    const enrolledIds = new Set(db.enrollments.filter((enrollment) => enrollment.course_id === course.id).map((enrollment) => enrollment.student_id));
+    for (const student of deptStudents.filter((item) => enrolledIds.has(item.id))) {
       const courseSessionIds = db.attendance_sessions
         .filter((s) => s.course_id === course.id)
         .map((s) => s.id);
@@ -179,20 +195,27 @@ export function handleDeanDepartmentDetail(db, _user, deptId) {
         (r) => courseSessionIds.includes(r.session_id) && r.student_id === student.id && r.status === "absent"
       ).length;
       if (absenceCount >= threshold) {
-        atRiskStudents.push({ course_code: course.code, absence_count: absenceCount });
+        atRiskStudents.push({
+          student_name: student.full_name,
+          course_code: course.code,
+          course_name: course.title,
+          absence_count: absenceCount,
+        });
       }
     }
   }
 
   const currentMonth = getCurrentMonth();
   const topStudents = deptStudents.map((s) => ({
+    full_name: s.full_name,
     points: db.points_ledger
       .filter((p) => p.student_id === s.id && p.month === currentMonth)
       .reduce((sum, p) => sum + p.points, 0),
   }))
   .sort((a, b) => b.points - a.points)
   .slice(0, 3)
-  .map((s, idx) => ({ points: s.points, rank: idx + 1 }));
+  .map((s, idx) => ({ full_name: s.full_name, points: s.points, rank: idx + 1 }));
+  atRiskStudents.sort((a, b) => b.absence_count - a.absence_count || a.course_name.localeCompare(b.course_name) || a.student_name.localeCompare(b.student_name));
 
   return ok({
     dept_name: dept.name,
@@ -205,7 +228,7 @@ export function handleDeanDepartmentDetail(db, _user, deptId) {
     doctors: deptDoctors.map((d) => ({
       id: d.id,
       full_name: d.full_name,
-      courses: db.courses.filter((c) => c.doctor_id === d.id).map((c) => c.code),
+      courses: deptCourses.filter((c) => c.doctor_id === d.id).map((c) => c.title),
     })),
     courses: deptCourses.map((c) => ({
       id: c.id,
@@ -283,6 +306,9 @@ export function handleDeanSendMessage(db, user, body) {
   if (audience === "course" && !body?.course_id) {
     errors.course_id = "Course is required.";
   }
+  if (audience === "course" && !body?.department_id) {
+    errors.department_id = "Department is required.";
+  }
   if (Object.keys(errors).length > 0) return err422(errors);
 
   let recipientIds = [];
@@ -305,6 +331,9 @@ export function handleDeanSendMessage(db, user, body) {
   } else if (audience === "course") {
     const course = db.courses.find((c) => c.id === courseId);
     if (!course) return err404("Course");
+    if (course.department_id !== departmentId) {
+      return err422({ course_id: "Course must belong to the selected department." });
+    }
     recipientIds = db.enrollments.filter((e) => e.course_id === course.id).map((e) => e.student_id);
     departmentId = course.department_id;
   }

@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import now
 from app.core.errors import api_error
+from app.core.names import doctor_display_name
+from app.core.quiz_utils import normalize_quiz_questions, quiz_total_points
 from app.db.session import get_db
 from app.deps.auth import require_role
 from app.models.models import (
@@ -42,7 +44,7 @@ class SubmitAssignmentRequest(BaseModel):
 
 
 class AttemptQuizRequest(BaseModel):
-    answers: dict[str, int] = Field(default_factory=dict)
+    answers: list[int] = Field(default_factory=list)
 
 
 class CreateTodoRequest(BaseModel):
@@ -187,6 +189,23 @@ def get_dashboard_summary(
         upcoming_quizzes = sum(1 for qid in all_quizzes if qid not in attempted_qids)
 
     dept = db.get(Department, user.department_id) if user.department_id else None
+    dept_students = db.scalars(
+        select(User.id).where(User.role == "student", User.department_id == user.department_id)
+    ).all()
+    dept_scores = []
+    for sid in dept_students:
+        pts = (
+            db.scalar(
+                select(func.coalesce(func.sum(PointsLedger.points), 0)).where(
+                    PointsLedger.student_id == sid,
+                    PointsLedger.month == month_key,
+                )
+            )
+            or 0
+        )
+        dept_scores.append((sid, int(pts)))
+    dept_scores.sort(key=lambda x: -x[1])
+    actual_rank = next((i + 1 for i, (sid, _) in enumerate(dept_scores) if sid == user.id), 1)
 
     return {
         "enrolled_courses": len(course_ids),
@@ -195,7 +214,7 @@ def get_dashboard_summary(
         "attendance_rate": attendance_rate,
         "points": int(points_total),
         "monthly_points": int(points_total),
-        "rank": 1,
+        "rank": actual_rank,
         "department": dept.name if dept else "",
         "unread_messages": int(unread_count),
         "pending_todos": int(pending_todos),
@@ -224,7 +243,7 @@ def get_courses(
                 "code": c.code,
                 "title": c.title,
                 "doctor_id": c.doctor_id,
-                "doctor_name": doctors.get(c.doctor_id, ""),
+                "doctor_name": doctor_display_name(doctors[c.doctor_id]) if c.doctor_id in doctors else "",
                 "credit_hours": c.credit_hours,
                 "schedule": c.schedule,
                 "room": c.room,
@@ -264,7 +283,7 @@ def get_course_detail(
         "code": course.code,
         "title": course.title,
         "doctor_id": course.doctor_id,
-        "doctor_name": doctor.full_name if doctor else "",
+        "doctor_name": doctor_display_name(doctor.full_name) if doctor else "",
         "credit_hours": course.credit_hours,
         "schedule": course.schedule,
         "room": course.room,
@@ -540,24 +559,42 @@ def get_quizzes(
         return []
 
     quizzes = db.scalars(select(Quiz).where(Quiz.course_id.in_(course_ids))).all()
+    courses = {
+        course.id: course
+        for course in db.scalars(select(Course).where(Course.id.in_(course_ids))).all()
+    }
     attempts = {
         a.quiz_id: a
         for a in db.scalars(select(QuizAttempt).where(QuizAttempt.student_id == user.id)).all()
     }
+    current_time = _utc_naive()
     items = []
     for q in quizzes:
         att = attempts.get(q.id)
+        questions = normalize_quiz_questions(q.questions_json or [])
+        if att is not None:
+            status = "completed"
+        elif current_time < q.available_from:
+            status = "upcoming"
+        elif current_time > q.available_to:
+            status = "missed"
+        else:
+            status = "available"
         items.append(
             {
                 "id": q.id,
                 "course_id": q.course_id,
+                "course_code": courses[q.course_id].code if q.course_id in courses else "",
                 "title": q.title,
                 "duration_minutes": q.duration_minutes,
                 "available_from": _iso(q.available_from),
                 "available_to": _iso(q.available_to),
+                "status": status,
                 "attempted": att is not None,
                 "score": att.score if att else None,
-                "total": att.total if att else len(q.questions_json or []),
+                "total": att.total if att else quiz_total_points(questions),
+                "total_score": att.total if att else quiz_total_points(questions),
+                "questions_count": len(questions),
             }
         )
     return items
@@ -574,26 +611,45 @@ def get_quiz_detail(
         raise api_error(404, "Quiz not found.")
     _require_enrolled(db, user.id, quiz.course_id)
 
+    questions = normalize_quiz_questions(quiz.questions_json or [])
     attempt = db.scalar(
         select(QuizAttempt).where(
             QuizAttempt.quiz_id == quiz_id,
             QuizAttempt.student_id == user.id,
         )
     )
+    current_time = _utc_naive()
     if attempt is not None:
-        questions_out = list(quiz.questions_json or [])
+        status = "completed"
+    elif current_time < quiz.available_from:
+        status = "upcoming"
+    elif current_time > quiz.available_to:
+        status = "missed"
     else:
+        status = "available"
+    if attempt is not None:
+        questions_out = questions
+    elif status == "available":
         questions_out = [
-            {k: v for k, v in q.items() if k != "correct_index"}
-            for q in (quiz.questions_json or [])
+            {key: value for key, value in question.items() if key != "correct_index"}
+            for question in questions
         ]
+    else:
+        questions_out = []
+    course = db.get(Course, quiz.course_id)
     return {
         "id": quiz.id,
         "course_id": quiz.course_id,
+        "course_code": course.code if course else "",
         "title": quiz.title,
         "duration_minutes": quiz.duration_minutes,
         "available_from": _iso(quiz.available_from),
         "available_to": _iso(quiz.available_to),
+        "status": status,
+        "questions_count": len(questions),
+        "total_score": attempt.total if attempt else quiz_total_points(questions),
+        "score": attempt.score if attempt else None,
+        "submitted_at": _iso(attempt.submitted_at) if attempt else None,
         "questions": questions_out,
         "attempt": (
             {
@@ -630,21 +686,40 @@ def attempt_quiz(
     if existing is not None:
         raise api_error(409, "Quiz already attempted.")
 
-    questions = quiz.questions_json or []
+    current_time = _utc_naive()
+    if current_time < quiz.available_from or current_time > quiz.available_to:
+        raise api_error(400, "This quiz is not currently available.")
+
+    questions = normalize_quiz_questions(quiz.questions_json or [])
+    if len(payload.answers) != len(questions):
+        raise api_error(
+            422,
+            "Validation failed",
+            {"answers": f"Expected {len(questions)} answers."},
+        )
     score = 0
-    for q in questions:
-        qid = str(q.get("id", ""))
-        if payload.answers.get(qid) == q.get("correct_index"):
-            score += 1
+    answer_map = {}
+    for index, question in enumerate(questions):
+        answer = payload.answers[index]
+        options = question.get("options") or []
+        if answer < 0 or answer >= len(options):
+            raise api_error(
+                422,
+                "Validation failed",
+                {"answers": f"Answer {index + 1} is not a valid option."},
+            )
+        answer_map[question["id"]] = answer
+        if answer == question.get("correct_index"):
+            score += question["points"]
 
     current_time = _utc_naive()
     attempt = QuizAttempt(
         id=f"qat-{uuid.uuid4().hex[:12]}",
         quiz_id=quiz_id,
         student_id=user.id,
-        answers_json=payload.answers,
+        answers_json=answer_map,
         score=score,
-        total=len(questions),
+        total=quiz_total_points(questions),
         submitted_at=current_time,
     )
     db.add(attempt)
@@ -733,11 +808,12 @@ def get_attendance(
             }
         )
         for rec, sess in rows:
+            lec = db.get(Lecture, sess.lecture_id) if sess.lecture_id else None
             history.append(
                 {
                     "course_code": c.code,
                     "course_title": c.title,
-                    "lecture_title": "",
+                    "lecture_title": lec.title if lec else f"{c.code} Session",
                     "date": _iso(sess.date),
                     "status": rec.status,
                 }
@@ -872,6 +948,7 @@ def get_points(
 ) -> dict:
     current_dt = _utc_naive()
     month_key = current_dt.strftime("%Y-%m")
+    settings = _get_settings(db)
     entries = db.scalars(
         select(PointsLedger)
         .where(PointsLedger.student_id == user.id, PointsLedger.month == month_key)
@@ -923,6 +1000,11 @@ def get_points(
         "department_name": dept.name if dept else "",
         "current_month": month_key,
         "points_reset_date": reset_date,
+        "award_rules": {
+            "submission": settings.points_submission_on_time,
+            "quiz": settings.points_quiz_completion,
+            "attendance": settings.points_attendance_present,
+        },
         "monthly_top_3": top3,
         "breakdown": breakdown,
         "ledger": [
@@ -967,15 +1049,20 @@ def get_inbox(
     user: User = Depends(require_role("student")),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    messages = db.scalars(
-        select(Message)
+    rows = db.execute(
+        select(Message, User.full_name)
+        .outerjoin(User, Message.sender_id == User.id)
         .where(Message.recipient_id == user.id)
         .order_by(Message.created_at.desc())
     ).all()
     return [
         {
             "id": m.id,
-            "sender_name": m.sender_name,
+            "sender_name": (
+                doctor_display_name(account_name)
+                if account_name and m.sender_type == "doctor"
+                else account_name or m.sender_name
+            ),
             "sender_type": m.sender_type,
             "course_id": m.course_id,
             "type": m.type,
@@ -984,7 +1071,7 @@ def get_inbox(
             "is_read": m.is_read,
             "created_at": _iso(m.created_at),
         }
-        for m in messages
+        for m, account_name in rows
     ]
 
 
@@ -1131,6 +1218,8 @@ def create_rating(
         if existing is not None:
             raise api_error(429, "You have already submitted a rating for this section.")
     else:
+        cooldown_days = _get_settings(db).rating_cooldown_days
+        cooldown_start = _utc_naive() - timedelta(days=cooldown_days)
         existing = db.scalar(
             select(Rating).where(
                 Rating.student_id == user.id,
@@ -1139,10 +1228,14 @@ def create_rating(
                 Rating.course_id == payload.course_id,
                 Rating.lecture_id.is_(None),
                 Rating.section_id.is_(None),
+                Rating.created_at >= cooldown_start,
             )
         )
         if existing is not None:
-            raise api_error(429, "You can rate this doctor again after the cooldown.")
+            raise api_error(
+                429,
+                f"You can rate this doctor again after {cooldown_days} days.",
+            )
 
     rating = Rating(
         id=f"rat-{uuid.uuid4().hex[:12]}",

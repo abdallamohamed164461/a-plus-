@@ -4,7 +4,6 @@
  */
 
 import { getPoints } from "../api/student-api.js";
-import { POINTS_ATTENDANCE_PRESENT, POINTS_QUIZ_COMPLETION, POINTS_SUBMISSION_ON_TIME } from "../config.js";
 import { initStudentPage } from "../core/layout.js";
 import { STRINGS } from "../config/strings.js";
 import { createDataTable } from "../components/data-table.js";
@@ -61,9 +60,9 @@ function renderPoints(data) {
   const earnList = document.createElement("ul");
   earnList.className = "points-rule-list";
   [
-    [STRINGS.points.onTimeSubmission, POINTS_SUBMISSION_ON_TIME],
-    [STRINGS.points.quizCompletion, POINTS_QUIZ_COMPLETION],
-    [STRINGS.points.attendance, POINTS_ATTENDANCE_PRESENT],
+    [STRINGS.points.onTimeSubmission, data.award_rules.submission],
+    [STRINGS.points.quizCompletion, data.award_rules.quiz],
+    [STRINGS.points.attendance, data.award_rules.attendance],
   ].forEach(([label, value]) => {
     const item = document.createElement("li");
     item.textContent = `${label}: ${value}`;

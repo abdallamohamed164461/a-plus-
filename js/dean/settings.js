@@ -2,13 +2,10 @@
  * js/dean/settings.js – Dean College Settings page.
  * Renders a form for the five institutional thresholds and point values.
  * On save: PATCH /dean/settings, show success toast and last-updated info.
- * "Reset to defaults" shows a confirmation dialog then POSTs the defaults.
+ * "Reset to defaults" shows a confirmation dialog then PATCHes the defaults.
  * API validation messages (422) are mapped to inline field errors.
  *
- * Default values match the seed constants in mock-runtime.js:
- *   absence_warning_threshold: 3, rating_cooldown_days: 30,
- *   points_submission_on_time: 10, points_quiz_completion: 5,
- *   points_attendance_present: 2.
+ * Defaults match the backend and mock database settings.
  *
  * Depends on: js/core/layout.js, js/api/dean-api.js, shared components.
  */
@@ -31,21 +28,21 @@ const content = document.getElementById("page-content");
 // ─── Default values ───────────────────────────────────────────────────────────
 
 const DEFAULTS = {
-  absence_warning_threshold:  3,
-  rating_cooldown_days:       30,
-  points_submission_on_time:  10,
-  points_quiz_completion:     5,
-  points_attendance_present:  2,
+  absence_warning_threshold:  2,
+  rating_cooldown_days:       7,
+  points_submission_on_time:  50,
+  points_quiz_completion:     30,
+  points_attendance_present:  10,
 };
 
 // ─── Field definitions ────────────────────────────────────────────────────────
 
 const FIELD_DEFS = [
-  { name: "absence_warning_threshold",  label: S.absenceThreshold,  hint: S.absenceThresholdHint  },
-  { name: "rating_cooldown_days",       label: S.ratingCooldown,    hint: S.ratingCooldownHint    },
-  { name: "points_submission_on_time",  label: S.pointsSubmission,  hint: S.pointsSubmissionHint  },
-  { name: "points_quiz_completion",     label: S.pointsQuiz,        hint: S.pointsQuizHint        },
-  { name: "points_attendance_present",  label: S.pointsAttendance,  hint: S.pointsAttendanceHint  },
+  { name: "absence_warning_threshold",  label: S.absenceThreshold,  hint: S.absenceThresholdHint, min: 1, max: 20 },
+  { name: "rating_cooldown_days",       label: S.ratingCooldown,    hint: S.ratingCooldownHint, min: 1, max: 365 },
+  { name: "points_submission_on_time",  label: S.pointsSubmission,  hint: S.pointsSubmissionHint, min: 0, max: 1000 },
+  { name: "points_quiz_completion",     label: S.pointsQuiz,        hint: S.pointsQuizHint, min: 0, max: 1000 },
+  { name: "points_attendance_present",  label: S.pointsAttendance,  hint: S.pointsAttendanceHint, min: 0, max: 1000 },
 ];
 
 // ─── Date formatter ───────────────────────────────────────────────────────────
@@ -74,17 +71,25 @@ function renderSettings(settings) {
     meta.textContent = S.lastUpdated(fmtDate(settings.updated_at));
     content.append(meta);
   }
+  const effectNote = document.createElement("p");
+  effectNote.className = "settings-note";
+  effectNote.textContent = S.effectNote;
+  content.append(effectNote);
 
   const form = document.createElement("form");
   form.className = "settings-form";
-  form.noValidate = true;
 
   // Render each field with a hint paragraph beneath it
-  FIELD_DEFS.forEach(({ name, label, hint }) => {
+  FIELD_DEFS.forEach(({ name, label, hint, min, max }) => {
     const field = createFormField({ label, name, type: "number", required: true });
     // Set current value
     const input = field.querySelector("input");
-    if (input) input.value = settings[name] ?? DEFAULTS[name] ?? "";
+    if (input) {
+      input.min = String(min);
+      input.max = String(max);
+      input.step = "1";
+      input.value = settings[name] ?? DEFAULTS[name] ?? "";
+    }
     // Hint text
     const hintEl = document.createElement("p");
     hintEl.className = "field-hint";

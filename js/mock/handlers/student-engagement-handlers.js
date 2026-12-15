@@ -220,6 +220,11 @@ export function handleStudentPoints(db, user) {
     department_name:   dept?.name ?? user.department_name,
     current_month:     currentMonth,
     points_reset_date: nextMonth.toISOString().slice(0, 10),
+    award_rules: {
+      submission: db.settings?.points_submission_on_time ?? POINTS_SUBMISSION_ON_TIME,
+      quiz: db.settings?.points_quiz_completion ?? POINTS_QUIZ_COMPLETION,
+      attendance: db.settings?.points_attendance_present ?? POINTS_ATTENDANCE_PRESENT,
+    },
     monthly_top_3:     top3,
     breakdown,
     ledger,
@@ -381,14 +386,17 @@ export function handleStudentRating(db, user, body) {
     );
     if (existing) return fail(429, "You have already submitted a rating for this section.");
   } else {
+    const cooldownDays = db.settings?.rating_cooldown_days ?? RATING_COOLDOWN_DAYS;
+    const cooldownStart = getNow().getTime() - cooldownDays * 24 * 60 * 60 * 1000;
     const existing = db.ratings.find((r) =>
       r.student_id === user.id &&
       r.target_type === "doctor" &&
       r.target_id === target_id &&
       r.course_id === resolvedCourseId &&
-      !(r.lecture_id)
+      !(r.lecture_id) &&
+      new Date(r.created_at).getTime() >= cooldownStart
     );
-    if (existing) return fail(429, "You have already submitted your rating for this doctor.");
+    if (existing) return fail(429, `You can rate this doctor again after ${cooldownDays} days.`);
   }
 
   const rating = {

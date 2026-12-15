@@ -321,12 +321,17 @@ export function handleStudentAttemptQuiz(db, user, quizId, body) {
   if (body.answers.length !== quiz.questions.length) {
     return err422({ answers: `Expected ${quiz.questions.length} answers.` });
   }
+  if (body.answers.some((answer, index) =>
+    !Number.isInteger(answer) || answer < 0 || answer >= (quiz.questions[index].options?.length ?? 0)
+  )) {
+    return err422({ answers: "Answers must be valid option indices." });
+  }
 
   // Auto-grade
   const score = quiz.questions.reduce((sum, q, i) => {
-    return body.answers[i] === q.correct_index ? sum + q.points : sum;
+    return body.answers[i] === q.correct_index ? sum + (q.points ?? 1) : sum;
   }, 0);
-  const total = quiz.questions.reduce((sum, q) => sum + q.points, 0);
+  const total = quiz.questions.reduce((sum, q) => sum + (q.points ?? 1), 0);
 
   const attempt = {
     id:           generateId("qa"),
@@ -360,7 +365,7 @@ export function handleStudentAttemptQuiz(db, user, quizId, body) {
 export function formatQuizForStudent(db, quiz, studentId, now) {
   const attempt  = db.quiz_attempts.find((a) => a.quiz_id === quiz.id && a.student_id === studentId);
   const course   = db.courses.find((c) => c.id === quiz.course_id);
-  const total    = quiz.questions.reduce((s, q) => s + q.points, 0);
+  const total    = quiz.questions.reduce((s, q) => s + (q.points ?? 1), 0);
 
   let status = "upcoming";
   if (attempt) status = "completed";
@@ -369,6 +374,7 @@ export function formatQuizForStudent(db, quiz, studentId, now) {
 
   return {
     id:               quiz.id,
+    course_id:        quiz.course_id,
     course_code:      course?.code ?? "",
     title:            quiz.title,
     duration_minutes: quiz.duration_minutes,

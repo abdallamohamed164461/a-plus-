@@ -4,6 +4,7 @@ from alembic import command
 from fastapi import Depends
 from fastapi.testclient import TestClient
 import jwt
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import api_error
@@ -63,6 +64,25 @@ def test_seed_accounts_login_with_right_role() -> None:
         body = response.json()
         assert body["user"]["role"] == account["role"]
         assert body["user"]["id"] == account["id"]
+        if account["role"] == "doctor":
+            assert body["user"]["full_name"] == f"Dr. {account['full_name']}"
+
+
+def test_seeded_doctor_department_and_dean_names_are_english() -> None:
+    """Seeded institutional names stay in English in the database."""
+    with SessionLocal() as db:
+        departments = db.scalars(select(Department)).all()
+        named_users = db.scalars(
+            select(User).where(User.role.in_(("doctor", "super_admin")))
+        ).all()
+
+    assert departments
+    assert named_users
+    assert all(
+        department.name.isascii() and department.college.isascii()
+        for department in departments
+    )
+    assert all(user.full_name.isascii() for user in named_users)
 
 
 def test_wrong_password_returns_401() -> None:

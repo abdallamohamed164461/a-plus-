@@ -277,6 +277,11 @@ export async function deleteTodo(id) {
  *   department_name: string,
  *   current_month: string,
  *   points_reset_date: string,
+ *   award_rules: {
+ *     submission: number,
+ *     quiz: number,
+ *     attendance: number
+ *   },
  *   monthly_top_3: Array<{
  *     rank: number,
  *     name: string,

@@ -192,7 +192,9 @@ function createResult(quiz) {
       qTitle.textContent = `${qIndex + 1}. ${question.text}`;
       block.append(qTitle);
 
-      const chosenIdx = studentAnswers[question.id];
+      const chosenIdx = Array.isArray(studentAnswers)
+        ? studentAnswers[qIndex]
+        : studentAnswers[question.id];
       const list = document.createElement("ul");
       list.style.listStyle = "none";
       list.style.padding = "0";

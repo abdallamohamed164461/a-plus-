@@ -126,11 +126,13 @@ function button(label, className, fn) {
 function actions(doctor) {
   const box = document.createElement("div");
   box.className = "todo-actions";
-  box.append(
-    button("Edit", "btn btn-secondary", () => openForm(doctor)),
-    button(doctor.disabled ? "Reactivate" : "Deactivate", "btn btn-secondary", () => toggle(doctor)),
-    button("Assign courses", "btn btn-secondary", () => assign(doctor)),
-  );
+  if (!doctor.is_external) {
+    box.append(
+      button("Edit", "btn btn-secondary", () => openForm(doctor)),
+      button(doctor.disabled ? "Reactivate" : "Deactivate", "btn btn-secondary", () => toggle(doctor)),
+    );
+  }
+  box.append(button("Assign courses", "btn btn-secondary", () => assign(doctor)));
   return box;
 }
 

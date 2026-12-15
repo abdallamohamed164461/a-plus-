@@ -3,8 +3,7 @@
  * Renders only metrics, rankings, and risk data exposed by the dashboard route.
  */
 
-import { getAdminDashboard, getAdminSettings } from "../api/admin-api.js";
-import { getCurrentUser } from "../api.js";
+import { getAdminDashboard, getAdminProfile, getAdminSettings } from "../api/admin-api.js";
 import { createEmptyState } from "../components/empty-state.js";
 import { createErrorState } from "../components/error-state.js";
 import { createLeaderboard } from "../components/leaderboard.js";
@@ -28,20 +27,25 @@ async function start() {
 /** Fetches dashboard metrics and settings required to label absence risk. */
 async function loadDashboard() {
   try {
-    const [dashboard, settings] = await Promise.all([getAdminDashboard(), getAdminSettings()]);
-    renderDashboard(dashboard, settings);
+    const [dashboard, settings, profile] = await Promise.all([
+      getAdminDashboard(),
+      getAdminSettings(),
+      getAdminProfile(),
+    ]);
+    renderDashboard(dashboard, settings, profile.full_name);
   } catch (error) {
     root.replaceChildren(createErrorState(error.message || STRINGS.adminDashboard.loadError, loadDashboard));
   }
 }
 
 /** Renders cards and lists from the existing dashboard response. */
-function renderDashboard(dashboard, settings) {
+function renderDashboard(dashboard, settings, userName) {
   root.replaceChildren();
   const page = document.createElement("section");
   page.className = "page-stack";
-  const firstName = String(getCurrentUser()?.full_name || "Admin").split(" ")[0];
-  page.append(createHero(dashboard, firstName), createMetricGrid(dashboard), createSummaryGrid(dashboard, settings));
+  const fullName = String(userName || "Admin").trim().replace(/^Dr\.?\s*/i, "");
+  const displayName = `${STRINGS.profile.doctorPrefix} ${fullName}`;
+  page.append(createHero(dashboard, displayName), createMetricGrid(dashboard), createSummaryGrid(dashboard, settings));
   root.append(page);
   initCountUp(page);
 }
@@ -49,7 +53,7 @@ function renderDashboard(dashboard, settings) {
 /** Creates the solid department welcome card. */
 function createHero(dashboard, firstName) {
   const hero = document.createElement("section");
-  hero.className = "card card--hero";
+  hero.className = "card card--hero page-stack";
   const heading = document.createElement("h2");
   heading.textContent = STRINGS.adminDashboard.welcome(firstName);
   const detail = document.createElement("p");

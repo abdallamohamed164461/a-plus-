@@ -42,11 +42,12 @@ For non-validation errors (401, 403, 404, 409, 429), a uniform object is returne
 
 ### 1.3 Dynamic Runtime Settings
 The following institutional settings are persisted in the database and affect endpoint behavior immediately upon modification by the Dean (`PATCH /dean/settings`):
-- `absence_warning_threshold` (int 1–20, default `2` or `3`): Absences in a single course reaching or exceeding this threshold immediately trigger a one-time automated Absence Warning message delivered to the student inbox.
-- `rating_cooldown_days` (int 1–365, default `7` or `30`): Cooldown period between successive ratings submitted by the same student for the same course or doctor. Subsequent submissions within the window return `429 Too Many Requests`.
-- `points_submission_on_time` (int 0–1000, default `50` or `10`): Points awarded to student ledger upon on-time assignment submission.
-- `points_quiz_completion` (int 0–1000, default `30` or `5`): Points awarded upon quiz attempt completion.
-- `points_attendance_present` (int 0–1000, default `10` or `2`): Points awarded to each student marked present in an attendance session.
+- `absence_warning_threshold` (int 1–20, default `2`): Absences in a single course reaching or exceeding this threshold immediately trigger a one-time automated Absence Warning message delivered to the student inbox.
+- `rating_cooldown_days` (int 1–365, default `7`): Cooldown period between successive ratings submitted by the same student for the same doctor and course. Subsequent submissions within the window return `429 Too Many Requests`.
+- `points_submission_on_time` (int 0–1000, default `50`): Points awarded to the student ledger upon on-time assignment submission.
+- `points_quiz_completion` (int 0–1000, default `30`): Points awarded upon quiz attempt completion.
+- `points_attendance_present` (int 0–1000, default `10`): Points awarded to each student marked present in an attendance session.
+- Changes apply to new activity immediately. Existing ledger entries keep the values awarded when they were earned and are not recalculated.
 
 ### 1.4 Integration Points for n8n
 1. **Assignment AI Feedback Generation**: When a student calls `POST /student/assignments/{assignment_id}/submit`, n8n evaluates the code submission and outputs:
@@ -462,7 +463,7 @@ Deletes a student to-do task.
 ---
 
 ### 3.15 Gamification Points & Monthly Ledger
-Retrieves current monthly points, rank, reset date, and earning ledger.
+Retrieves current monthly points, rank, reset date, earning rules, and ledger.
 
 - **Method / Path:** `GET /student/points`
 - **Allowed Roles:** `student`
@@ -470,14 +471,16 @@ Retrieves current monthly points, rank, reset date, and earning ledger.
 ```json
 {
   "current_points": 110,
-  "rank": 1,
-  "month": "2026-10",
-  "reset_date": "2026-11-01",
+  "department_rank": 1,
+  "current_month": "2026-10",
+  "points_reset_date": "2026-11-01",
+  "award_rules": { "submission": 50, "quiz": 30, "attendance": 10 },
   "ledger": [
     { "id": "pts-1", "source": "submission", "points": 50, "description": "On-time submission: SE301", "created_at": "2026-10-14T14:20:00Z" }
   ]
 }
 ```
+- Monthly totals and department rank sum every current-month ledger entry, including on-time assignment submissions, quiz completions, attendance, and doctor-awarded bonuses. Award rule values are returned from the current institutional settings.
 - **Error Statuses:** `401`, `403`.
 - **Business Rule & Source:** Resets monthly. September entries excluded from October total. Handled in `student-engagement-handlers.js`, verified in `sc-8-points-monthly-ledger`.
 
@@ -712,7 +715,7 @@ Updates title, description, due date, or max grade for a doctor-owned assignment
 - **Method / Path:** `PATCH /doctor/assignments/{assignment_id}`
 - **Allowed Roles:** `doctor`
 - **Path Parameters:** `assignment_id` (string, required)
-- **Request Body:** Partial object (`title`, `description`, `due_date`, `max_grade`).
+- **Request Body:** Partial object (`title`, `description`, `reference_solution`, `due_date`, `max_grade`).
 - **Response `200 OK`:** Updated assignment object.
 - **Error Statuses:**
   - `403 Forbidden`: Assignment belongs to another doctor.
@@ -829,7 +832,7 @@ Lists all quizzes created in doctor-owned courses.
 
 - **Method / Path:** `GET /doctor/quizzes`
 - **Allowed Roles:** `doctor`
-- **Response `200 OK`:** Array of quiz objects with attempt statistics.
+- **Response `200 OK`:** Array of quiz objects with attempt statistics and doctor-editable questions, including correct answers.
 - **Error Statuses:** `401`, `403`.
 - **Business Rule & Source:** Handled in `doctor-academic-handlers.js`, verified in `sc-5-quiz-lifecycle`.
 
@@ -883,7 +886,7 @@ Updates quiz configuration while retaining course scope.
 - **Method / Path:** `PATCH /doctor/quizzes/{quiz_id}`
 - **Allowed Roles:** `doctor`
 - **Path Parameters:** `quiz_id` (string, required)
-- **Request Body:** Partial object (`title`, `duration_minutes`, `available_from`, `available_to`, `questions`).
+- **Request Body:** Partial object (`title`, `duration_minutes`, `available_from`, `available_to`, `questions`). Updating the availability window, question text/options, or answer key changes the quiz students see.
 - **Response `200 OK`:** Updated quiz object.
 - **Error Statuses:** `403`, `404`, `422`.
 - **Business Rule & Source:** Handled in `doctor-academic-handlers.js`, verified in `sc-5-quiz-lifecycle`.
@@ -1211,11 +1214,11 @@ Restores access for a previously deactivated student account.
 ---
 
 ### 5.7 Admin Doctors List
-Lists all doctors assigned to the administrator’s department.
+Lists doctors in the administrator’s department and active visiting doctors assigned to its courses.
 
 - **Method / Path:** `GET /admin/doctors`
 - **Allowed Roles:** `department_admin`
-- **Response `200 OK`:** Array of doctor objects (`id`, `full_name`, `email`, `university_id`, `disabled`, `courses`).
+- **Response `200 OK`:** Array of doctor objects (`id`, `full_name`, `email`, `university_id`, `disabled`, `is_external`, `courses`). External doctors may be assigned to department courses; their accounts remain managed by their home department.
 - **Error Statuses:** `401`, `403`.
 - **Business Rule & Source:** Scoped to department. Handled in `admin-account-handlers.js`, verified in `sc-14-admin-scope-students`.
 
@@ -1229,11 +1232,12 @@ Provisions a new doctor account in the department with a one-time temporary pass
 - **Request Body:**
 ```json
 {
-  "full_name": "Dr. Hazem Fikry",
+  "full_name": "Hazem Fikry",
   "email": "hazem@aplus.edu",
   "university_id": "DR2026001"
 }
 ```
+- The API returns the doctor name with a `Dr.` display title.
 - **Response `201 Created`:** Created doctor record with `temp_password`.
 - **Error Statuses:** `409 Conflict`, `422 Unprocessable Entity`.
 - **Business Rule & Source:** Handled in `admin-account-handlers.js`, verified in `sc-14-admin-scope-students`.
@@ -1289,7 +1293,7 @@ Lists all courses managed under the administrator’s department.
 ---
 
 ### 5.13 Admin Create Course
-Creates an academic course within the department and assigns a department doctor.
+Creates an academic course within the department and assigns an active doctor. A doctor may teach courses across departments without changing their department affiliation.
 
 - **Method / Path:** `POST /admin/courses`
 - **Allowed Roles:** `department_admin`
@@ -1309,13 +1313,13 @@ Creates an academic course within the department and assigns a department doctor
 - **Response `201 Created`:** Created course object.
 - **Error Statuses:**
   - `409 Conflict`: Course code already exists.
-  - `422 Unprocessable Entity`: Doctor does not belong to department or missing fields.
-- **Business Rule & Source:** Assigned doctor must belong to the same department. Handled in `admin-operations-handlers.js`, verified in `sc-15-admin-course-enrollment`.
+  - `422 Unprocessable Entity`: Doctor is inactive or fields are missing.
+- **Business Rule & Source:** Department admins may assign any active doctor to their courses. Doctors receive access only to courses explicitly assigned to them. Handled in `admin-operations-handlers.js`, verified in `sc-15-admin-course-enrollment`.
 
 ---
 
 ### 5.14 Admin Update Course
-Updates course title, schedule, room, color, or reassigns to another department doctor.
+Updates course title, schedule, room, color, or reassigns to another active doctor.
 
 - **Method / Path:** `PATCH /admin/courses/{course_id}`
 - **Allowed Roles:** `department_admin`
@@ -1325,8 +1329,8 @@ Updates course title, schedule, room, color, or reassigns to another department 
 - **Error Statuses:**
   - `403 Forbidden`: Course belongs to another department.
   - `404 Not Found`: Course does not exist.
-  - `422 Unprocessable Entity`: Doctor does not belong to this department.
-- **Business Rule & Source:** Handled in `admin-operations-handlers.js`, verified in `sc-15-admin-course-enrollment`.
+  - `422 Unprocessable Entity`: Doctor is inactive.
+- **Business Rule & Source:** Department scope on the course remains enforced; the assigned doctor may be in another department.
 
 ---
 
@@ -1495,6 +1499,7 @@ Retrieves college-wide executive summary and department comparison stats.
   "total_courses": 5,
   "college_avg_attendance": 88.9,
   "college_avg_grade": 17.0,
+  "academic_levels": ["1", "2", "3", "4"],
   "departments": [
     { "id": "dept-1", "name": "Computer Science", "code": "CS", "student_count": 5, "doctor_count": 2, "course_count": 3, "avg_attendance_rate": 88.9 }
   ]
@@ -1557,26 +1562,29 @@ Retrieves comprehensive details for a specific department (read-only view).
 - **Method / Path:** `GET /dean/departments/{department_id}`
 - **Allowed Roles:** `super_admin`
 - **Path Parameters:** `department_id` (string, required)
-- **Response `200 OK`:** Object containing `dept_name`, `student_count`, `doctor_count`, `course_count`, `avg_attendance_rate`, `at_risk_students`, anonymous `top_students`, `doctors`, and `courses`.
+- **Response `200 OK`:** Object containing `dept_name`, `student_count`, `doctor_count`, `course_count`, `avg_attendance_rate`, `at_risk_students` (with the affected student name), `top_students` (with full name and points), `doctors`, and `courses`.
 - **Error Statuses:**
   - `404 Not Found`: Department does not exist.
-- **Business Rule & Source:** Student names omitted from rankings; privacy preserved. Handled in `dean-handlers.js`, verified in `sc-16-dean-departments-overview` and `sc-27-dean-response-privacy-scan`.
+- **Business Rule & Source:** This authorized department-detail view includes student names for its top-three and at-risk lists; college-wide analytics and reports remain anonymized. Attendance risks are counted only among students enrolled in each course.
 
 ---
 
 ### 6.5 Dean Analytics
-Retrieves cross-department performance analytics with period filtering.
+Retrieves cross-department performance analytics with period and academic-level filtering.
 
 - **Method / Path:** `GET /dean/analytics`
 - **Allowed Roles:** `super_admin`
-- **Query Parameters:** `period` (string, optional: `"this_month"|"last_30_days"|"all_time"`, default `"all_time"`)
+- **Query Parameters:**
+  - `period` (string, optional: `"last_week"|"last_30_days"|"all_time"`, default `"all_time"`)
+  - `level` (string, optional: academic level from `/dean/overview/summary`; omitted means all levels)
 - **Response `200 OK`:**
 ```json
 {
   "period": "all_time",
+  "level": "2",
   "attendance_rate": 88.9,
   "submission_rate": 83.3,
-  "average_grade": 17.0,
+  "avg_grade": 85.0,
   "average_doctor_rating": 4.5,
   "doctor_rating_count": 6,
   "at_risk_count": 1,
@@ -1586,10 +1594,10 @@ Retrieves cross-department performance analytics with period filtering.
       "department_name": "Computer Science",
       "attendance_rate": 88.9,
       "submission_rate": 83.3,
-      "average_grade": 17.0,
+      "average_grade": 85.0,
       "courses": [],
       "top_students": [
-        { "month": "2026-10", "ranking": [{ "rank": 1, "points": 110 }] }
+        { "period": "all_time", "ranking": [{ "rank": 1, "full_name": "Example Student", "points": 110 }] }
       ]
     }
   ],
@@ -1599,8 +1607,8 @@ Retrieves cross-department performance analytics with period filtering.
 }
 ```
 - **Error Statuses:**
-  - `422 Unprocessable Entity`: Invalid period value.
-- **Business Rule & Source:** Sum of department data matches college totals; zero student names or AI scores exposed. Handled in `dean-handlers.js`, verified in `sc-25-dean-analytics-reports` and `sc-27-dean-response-privacy-scan`.
+  - `422 Unprocessable Entity`: Invalid period or unavailable academic level.
+- **Business Rule & Source:** All-time submission rate is submissions divided by enrolled-student × existing-assignment opportunities; period rates use assignments due within that period. Future-due assignments are included only in all-time totals. Average grades are percentages of each assignment's maximum. Rates are weighted by eligible opportunities. Selecting a level filters enrollment-based metrics and the leaderboard to that cohort; the Dean dashboard defaults to Level 2. The authorized Dean leaderboard includes student names but no student IDs or AI scores.
 
 ---
 
@@ -1609,7 +1617,7 @@ Retrieves raw data tables for reporting and client-side CSV exports.
 
 - **Method / Path:** `GET /dean/reports`
 - **Allowed Roles:** `super_admin`
-- **Query Parameters:** `period` (string, optional: `"this_month"|"last_30_days"|"all_time"`)
+- **Query Parameters:** `period` (string, optional: `"last_week"|"last_30_days"|"all_time"`)
 - **Response `200 OK`:**
 ```json
 {
@@ -1618,19 +1626,19 @@ Retrieves raw data tables for reporting and client-side CSV exports.
     { "department_id": "dept-1", "department_name": "Computer Science", "course_code": "SE301", "attendance_rate": 88.9, "at_risk_count": 1 }
   ],
   "submissions_and_grades": [
-    { "department_id": "dept-1", "department_name": "Computer Science", "course_code": "SE301", "submission_rate": 83.3, "average_grade": 17.0 }
+    { "department_id": "dept-1", "department_name": "Computer Science", "course_code": "SE301", "submission_rate": 83.3, "average_grade": 85.0 }
   ],
   "doctor_ratings": [
-    { "department_id": "dept-1", "department_name": "Computer Science", "course_code": "SE301", "average_doctor_rating": 4.5, "doctor_rating_count": 6, "anonymous_comments": [] }
+    { "department_id": "dept-1", "department_name": "Computer Science", "course_name": "Software Architecture", "average_doctor_rating": 4.5, "doctor_rating_count": 6, "feedback_comments": [{ "student_name": "Example Student", "comment": "Clear explanations." }] }
   ],
   "at_risk_students": [
-    { "department_id": "dept-1", "department_name": "Computer Science", "course_code": "SE301", "absence_count": 2 }
+    { "department_id": "dept-1", "department_name": "Computer Science", "student_name": "Example Student", "course_name": "Software Architecture", "course_code": "SE301", "absence_count": 2 }
   ]
 }
 ```
 - **Error Statuses:**
   - `422 Unprocessable Entity`: Invalid period.
-- **Business Rule & Source:** Exposes no student identity. Comments remain anonymous. Handled in `dean-handlers.js`, verified in `sc-25-dean-analytics-reports`.
+- **Business Rule & Source:** Submission rates use enrolled-student × assignment opportunities; all-time includes existing assignments while shorter periods include assignments due within the period. Average grades are percentages of maximum grade. Dean reports include feedback author names and at-risk student names; ratings and comments remain anonymous in student and doctor-facing views.
 
 ---
 

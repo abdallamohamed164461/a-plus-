@@ -27,6 +27,7 @@ setPageTitle(STRINGS.pages.deanAnnouncements);
 
 const S = STRINGS.deanAnnouncements;
 const content = document.getElementById("page-content");
+content.classList.add("dean-announcements-page");
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -92,6 +93,9 @@ function renderComposeTab() {
     options: AUDIENCE_OPTIONS,
   });
   form.append(audienceField);
+  const targetFields = document.createElement("div");
+  targetFields.className = "announcement-target-fields";
+  form.append(targetFields);
 
   // Department select — shown only for dept-scoped audiences
   const deptOptions = [{ value: "", text: `— ${S.departmentLabel} —` }].concat(
@@ -103,7 +107,7 @@ function renderComposeTab() {
     options: deptOptions,
   });
   deptField.hidden = true;
-  form.append(deptField);
+  targetFields.append(deptField);
 
   // Course select — shown only for "course" audience
   // We build courses from dept selection; start empty
@@ -112,8 +116,28 @@ function renderComposeTab() {
     name: "course_id",
     options: [{ value: "", text: `— ${S.courseLabel} —` }],
   });
+  const departmentSelect = deptField.querySelector("select");
+  const courseSelect = courseField.querySelector("select");
+  courseSelect.disabled = true;
   courseField.hidden = true;
-  form.append(courseField);
+  targetFields.append(courseField);
+
+  function populateCourses(departmentId) {
+    const department = departments.find((item) => item.id === departmentId);
+    const availableCourses = department?.courses || [];
+    courseSelect.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = `— ${S.courseLabel} —`;
+    courseSelect.append(placeholder);
+    availableCourses.forEach((course) => {
+      const option = document.createElement("option");
+      option.value = course.id;
+      option.textContent = `${course.code} — ${course.title}`;
+      courseSelect.append(option);
+    });
+    courseSelect.disabled = availableCourses.length === 0;
+  }
 
   // Subject, body, type
   const subjectField = createFormField({ label: S.subject, name: "subject", required: true });
@@ -137,8 +161,20 @@ function renderComposeTab() {
   const audienceSelect = audienceField.querySelector("select");
   audienceSelect.addEventListener("change", () => {
     const val = audienceSelect.value;
-    deptField.hidden = !DEPT_AUDIENCES.has(val) && !COURSE_AUDIENCES.has(val);
-    courseField.hidden = !COURSE_AUDIENCES.has(val);
+    const isCourseAudience = COURSE_AUDIENCES.has(val);
+    deptField.hidden = !DEPT_AUDIENCES.has(val) && !isCourseAudience;
+    courseField.hidden = !isCourseAudience;
+    targetFields.classList.toggle("announcement-target-fields--course", isCourseAudience);
+    departmentSelect.required = isCourseAudience;
+    courseSelect.required = isCourseAudience;
+    if (isCourseAudience) {
+      populateCourses(departmentSelect.value);
+    } else {
+      courseSelect.value = "";
+    }
+  });
+  departmentSelect.addEventListener("change", () => {
+    populateCourses(departmentSelect.value);
   });
 
   form.addEventListener("submit", async (evt) => {
@@ -150,6 +186,13 @@ function renderComposeTab() {
     // Remove empty optional keys so API doesn't get confused
     if (!data.department_id) delete data.department_id;
     if (!data.course_id)     delete data.course_id;
+    if (data.audience === "course" && (!data.department_id || !data.course_id)) {
+      message.textContent = !data.department_id
+        ? "Select a department before choosing a course."
+        : "Select a course for the chosen department.";
+      send.disabled = false;
+      return;
+    }
 
     try {
       const result = await sendDeanMessage(data);

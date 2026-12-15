@@ -3,7 +3,7 @@
  * Depends on doctor quiz APIs and shared components.
  */
 
-import { createDoctorQuiz, getDoctorCourse, getDoctorCourses, getDoctorQuizResults, getDoctorQuizzes } from "../api/doctor-api.js";
+import { createDoctorQuiz, getDoctorCourse, getDoctorCourses, getDoctorQuizResults, getDoctorQuizzes, updateDoctorQuiz } from "../api/doctor-api.js";
 import { getToken } from "../api.js";
 import { API_BASE_URL } from "../config.js";
 import { initDoctorPage, setPageTitle } from "../core/layout.js";
@@ -21,6 +21,8 @@ const root = document.getElementById("page-content");
 const quizId = new URLSearchParams(location.search).get("id");
 let courses = [];
 let selectedCourseId = "";
+let editingQuizId = "";
+let currentQuizzes = [];
 
 /** Mounts the doctor's quiz list, creation form, or selected results. */
 async function start() {
@@ -53,12 +55,15 @@ async function loadQuizzes() {
 
 /** Renders quiz creation and the doctor's existing quiz list. */
 function renderQuizList(quizzes) {
+  currentQuizzes = quizzes;
   root.replaceChildren();
   const page = document.createElement("section");
   page.className = "page-stack";
   const title = document.createElement("h2");
   title.textContent = STRINGS.quizzes.title;
-  page.append(title, createQuizForm());
+  const editingQuiz = quizzes.find((quiz) => quiz.id === editingQuizId) || null;
+  if (!editingQuiz) editingQuizId = "";
+  page.append(title, createQuizForm(editingQuiz));
   const filter = document.createElement("div");
   filter.className = "quiz-course-tabs";
   filter.setAttribute("aria-label", STRINGS.quizzes.course);
@@ -109,7 +114,16 @@ function renderQuizList(quizzes) {
     link.className = "btn btn-secondary";
     link.href = `quiz.html?id=${encodeURIComponent(quiz.id)}`;
     link.textContent = STRINGS.quizzes.viewResults;
-    card.append(heading, status, course, activity, date, average, link);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "btn btn-secondary";
+    edit.textContent = STRINGS.quizzes.edit;
+    edit.addEventListener("click", () => {
+      editingQuizId = quiz.id;
+      renderQuizList(quizzes);
+      root.querySelector("form input[name='title']")?.focus();
+    });
+    card.append(heading, status, course, activity, date, average, link, edit);
     list.append(card);
   });
   page.append(filter, listHeading, list);
@@ -117,11 +131,11 @@ function renderQuizList(quizzes) {
 }
 
 /** Builds the quiz creation form with addable question and option inputs. */
-function createQuizForm() {
+function createQuizForm(quiz = null) {
   const form = document.createElement("form");
   form.className = "card page-stack";
   const heading = document.createElement("h3");
-  heading.textContent = STRINGS.quizzes.createTitle;
+  heading.textContent = quiz ? STRINGS.quizzes.edit : STRINGS.quizzes.createTitle;
   const titleField = createFormField({ label: STRINGS.quizzes.quizTitle, name: "title", required: true });
   const courseField = createFormField({
     label: STRINGS.quizzes.course,
@@ -132,14 +146,26 @@ function createQuizForm() {
       ...courses.map((course) => ({ value: course.id, text: `${course.code} — ${course.title}` })),
     ],
   });
+  const courseSelect = courseField.querySelector("select");
+  if (quiz) {
+    courseSelect.value = quiz.course_id;
+    courseSelect.disabled = true;
+  }
   const durationField = createFormField({ label: STRINGS.quizzes.duration, name: "duration_minutes", type: "number", required: true });
   durationField.querySelector("input").min = "1";
-  durationField.querySelector("input").value = "20";
+  durationField.querySelector("input").value = String(quiz?.duration_minutes ?? 20);
   const fromField = createFormField({ label: STRINGS.quizzes.availableFrom, name: "available_from", type: "datetime-local", required: true });
   const toField = createFormField({ label: STRINGS.quizzes.availableTo, name: "available_to", type: "datetime-local", required: true });
+  if (quiz) {
+    titleField.querySelector("input").value = quiz.title;
+    fromField.querySelector("input").value = toLocalDateTime(new Date(quiz.available_from));
+    toField.querySelector("input").value = toLocalDateTime(new Date(quiz.available_to));
+  }
   const questions = document.createElement("div");
   questions.className = "quiz-question-list";
-  questions.append(createQuestionEditor(1));
+  (quiz?.questions?.length ? quiz.questions : [null]).forEach((question, index) => {
+    questions.append(createQuestionEditor(index + 1, question));
+  });
   const addQuestion = document.createElement("button");
   addQuestion.type = "button";
   addQuestion.className = "btn btn-secondary";
@@ -151,7 +177,16 @@ function createQuizForm() {
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.className = "btn btn-primary";
-  submit.textContent = STRINGS.quizzes.create;
+  submit.textContent = quiz ? STRINGS.quizzes.saveChanges : STRINGS.quizzes.create;
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "btn btn-secondary";
+  cancel.textContent = STRINGS.quizzes.cancelEdit;
+  cancel.hidden = !quiz;
+  cancel.addEventListener("click", () => {
+    editingQuizId = "";
+    renderQuizList(currentQuizzes);
+  });
   const aiToggle = document.createElement("button");
   aiToggle.type = "button";
   aiToggle.className = "btn btn-secondary";
@@ -224,7 +259,7 @@ function createQuizForm() {
     }
   });
 
-  form.append(heading, aiToggle, aiPanel, titleField, courseField, durationField, fromField, toField, questions, addQuestion, message, submit);
+  form.append(heading, aiToggle, aiPanel, titleField, courseField, durationField, fromField, toField, questions, addQuestion, message, submit, cancel);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const formData = new FormData(form);
@@ -233,34 +268,47 @@ function createQuizForm() {
       text: row.querySelector('[name="question_text"]').value.trim(),
       options: [...row.querySelectorAll('[name="option"]')].map((input) => input.value.trim()),
       correct_index: Number(row.querySelector('[name="correct_index"]').value),
-      points: 1,
+      points: Number(row.dataset.points || 1),
+      id: row.dataset.questionId,
     }));
     const payload = {
       title: String(formData.get("title")).trim(),
-      course_id: String(formData.get("course_id")),
       duration_minutes: Number(formData.get("duration_minutes")),
       available_from: new Date(String(formData.get("available_from"))).toISOString(),
       available_to: new Date(String(formData.get("available_to"))).toISOString(),
       questions: quizQuestions,
     };
+    if (!quizQuestions.length) {
+      message.textContent = STRINGS.quizzes.answerRequired;
+      message.hidden = false;
+      return;
+    }
     submit.disabled = true;
     try {
-      await createDoctorQuiz(payload);
-      showToast(STRINGS.quizzes.created, { kind: "success" });
+      if (quiz) {
+        await updateDoctorQuiz(quiz.id, payload);
+        editingQuizId = "";
+        showToast(STRINGS.quizzes.updated, { kind: "success" });
+      } else {
+        await createDoctorQuiz({ ...payload, course_id: String(formData.get("course_id")) });
+        showToast(STRINGS.quizzes.created, { kind: "success" });
+      }
       await loadQuizzes();
     } catch (error) {
       showFieldErrors(form, error, message);
       submit.disabled = false;
     }
   });
-  setDefaultWindow(fromField.querySelector("input"), toField.querySelector("input"));
+  if (!quiz) setDefaultWindow(fromField.querySelector("input"), toField.querySelector("input"));
   return form;
 }
 
 /** Creates one question editor with four options and a correct-answer selector. */
-function createQuestionEditor(index) {
+function createQuestionEditor(index, initialQuestion = null) {
   const fieldset = document.createElement("fieldset");
   fieldset.className = "quiz-question quiz-question-editor";
+  fieldset.dataset.questionId = initialQuestion?.id || `question-${index}-${Date.now()}`;
+  fieldset.dataset.points = String(initialQuestion?.points ?? 1);
   const legend = document.createElement("legend");
   legend.textContent = `${STRINGS.quizzes.question} ${index}`;
   const removeBtn = document.createElement("button");
@@ -281,20 +329,25 @@ function createQuestionEditor(index) {
     });
   });
   const question = createFormField({ label: STRINGS.quizzes.question, name: "question_text", required: true, multiline: true });
+  question.querySelector("textarea").value = initialQuestion?.text || "";
   fieldset.append(legend, removeBtn, question);
-  for (let optionIndex = 0; optionIndex < 4; optionIndex += 1) {
-    fieldset.append(createFormField({
+  const optionCount = Math.max(4, initialQuestion?.options?.length ?? 0);
+  for (let optionIndex = 0; optionIndex < optionCount; optionIndex += 1) {
+    const optionField = createFormField({
       label: `${STRINGS.quizzes.option} ${optionIndex + 1}`,
       name: "option",
       required: true,
-    }));
+    });
+    optionField.querySelector("input").value = initialQuestion?.options?.[optionIndex] || "";
+    fieldset.append(optionField);
   }
   const correct = createFormField({
     label: STRINGS.quizzes.correctOption,
     name: "correct_index",
     required: true,
-    options: [0, 1, 2, 3].map((value) => ({ value: String(value), text: `${STRINGS.quizzes.option} ${value + 1}` })),
+    options: Array.from({ length: optionCount }, (_value, value) => ({ value: String(value), text: `${STRINGS.quizzes.option} ${value + 1}` })),
   });
+  correct.querySelector("select").value = String(initialQuestion?.correct_index ?? 0);
   fieldset.append(correct);
   return fieldset;
 }

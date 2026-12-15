@@ -47,11 +47,11 @@ function renderDashboard(data) {
   const page = document.createElement("section");
   page.className = "page-stack";
   const fullName = getCurrentUser()?.full_name || STRINGS.roles.doctor;
-  const firstName = fullName.trim().replace(/^Dr\.?\s*/i, "").split(/\s+/)[0];
+  const displayName = fullName.trim().replace(/^Dr\.?\s*/i, "");
   const hero = document.createElement("section");
   hero.className = "card card--hero page-stack";
   const welcome = document.createElement("h2");
-  welcome.textContent = STRINGS.dashboard.welcomeDoctor(`Dr. ${firstName}`);
+  welcome.textContent = STRINGS.dashboard.welcomeDoctor(`${STRINGS.profile.doctorPrefix} ${displayName}`);
   const lead = document.createElement("p");
   lead.textContent = STRINGS.dashboard.doctorLead;
   const active = document.createElement("p");

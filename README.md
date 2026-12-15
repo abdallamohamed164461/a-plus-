@@ -426,7 +426,7 @@ This comprehensive demo script demonstrates the full four-role workflow across m
    - The view switches to the **Sent** tab showing the broadcast record with recipient counts.
 5. In the Dean sidebar, select **Reports** (`super-admin/reports.html`):
    - Switch between **Attendance**, **Submissions & Grades**, **Doctor Ratings**, and **At-Risk Students** tabs.
-   - Select the period filter `All Time` or `This Month`.
+   - Select the period filter `All Time`, `Last 30 Days`, or `Last Week`.
    - Filter by department `Computer Science` or `Information Systems`.
    - Click **Export CSV** on any tab.
    - A `.csv` file with a dated filename (e.g. `attendance_report_2026-11-24.csv`) downloads instantly to your machine.

@@ -1,4 +1,6 @@
 """Backend Stage B2 Student domain MySQL integration tests."""
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 from app.core.security import create_access_token
 from app.main import app
@@ -21,10 +23,12 @@ def test_student_dashboard_courses_and_profile() -> None:
     assert courses.status_code == 200
     items = courses.json()
     assert len(items) >= 1
+    assert all(course["doctor_name"].startswith("Dr. ") for course in items)
 
     detail = client.get(f"/student/courses/{items[0]['id']}", headers=headers)
     assert detail.status_code == 200
     assert "lectures" in detail.json()
+    assert detail.json()["doctor_name"].startswith("Dr. ")
 
     profile = client.get("/student/profile", headers=headers)
     assert profile.status_code == 200
@@ -33,11 +37,27 @@ def test_student_dashboard_courses_and_profile() -> None:
 
 def test_student_assignment_submit_once_and_no_ai_score_leak() -> None:
     headers = _student_headers("usr-1")
-    assignments = client.get("/student/assignments", headers=headers).json()
-    unsubmitted = next(a for a in assignments if not a["submitted"])
+    doctor_headers = {
+        "Authorization": f"Bearer {create_access_token('usr-6', 'doctor', 'dept-1')}"
+    }
+    current_time = datetime.now(timezone.utc)
+    created = client.post(
+        "/doctor/assignments",
+        headers=doctor_headers,
+        json={
+            "course_id": "crs-a",
+            "title": "Points-enabled assignment",
+            "description": "Submit this before its deadline.",
+            "due_date": (current_time + timedelta(days=1)).isoformat(),
+            "max_grade": 20,
+        },
+    )
+    assert created.status_code == 201
+    assignment_id = created.json()["id"]
+    points_before = client.get("/student/points", headers=headers).json()
 
     res1 = client.post(
-        f"/student/assignments/{unsubmitted['id']}/submit",
+        f"/student/assignments/{assignment_id}/submit",
         headers=headers,
         json={"content": "My solution"},
     )
@@ -46,37 +66,85 @@ def test_student_assignment_submit_once_and_no_ai_score_leak() -> None:
     assert "ai_feedback" in body1
     assert "ai_score_out_of_10" not in body1
     assert "ai_confidence" not in body1
+    points_after = client.get("/student/points", headers=headers).json()
+    assert points_after["current_points"] == (
+        points_before["current_points"] + points_before["award_rules"]["submission"]
+    )
 
     res2 = client.post(
-        f"/student/assignments/{unsubmitted['id']}/submit",
+        f"/student/assignments/{assignment_id}/submit",
         headers=headers,
         json={"content": "Duplicate"},
     )
     assert res2.status_code == 409
 
-    detail = client.get(f"/student/assignments/{unsubmitted['id']}", headers=headers).json()
+    detail = client.get(f"/student/assignments/{assignment_id}", headers=headers).json()
     assert "ai_score_out_of_10" not in (detail.get("submission") or {})
 
 
 def test_student_quiz_attempt_once() -> None:
-    headers = _student_headers("usr-1")
-    quizzes = client.get("/student/quizzes", headers=headers).json()
-    unattempted = next(q for q in quizzes if not q["attempted"])
+    student_headers = _student_headers("usr-1")
+    doctor_headers = {
+        "Authorization": f"Bearer {create_access_token('usr-6', 'doctor', 'dept-1')}"
+    }
+    current_time = datetime.now(timezone.utc)
+    created = client.post(
+        "/doctor/quizzes",
+        headers=doctor_headers,
+        json={
+            "course_id": "crs-a",
+            "title": "Array answers quiz",
+            "duration_minutes": 20,
+            "available_from": (current_time - timedelta(minutes=1)).isoformat(),
+            "available_to": (current_time + timedelta(hours=1)).isoformat(),
+            "questions": [
+                {
+                    "id": "question-one",
+                    "text": "Which option is correct?",
+                    "options": ["A", "B", "C", "D"],
+                    "correct_index": 1,
+                    "points": 2,
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+    points_before = client.get("/student/points", headers=student_headers).json()
+
+    quizzes = client.get("/student/quizzes", headers=student_headers).json()
+    created_quiz = next(quiz for quiz in quizzes if quiz["id"] == quiz_id)
+    assert created_quiz["status"] == "available"
+    assert created_quiz["course_code"] == "SE301"
+
+    detail = client.get(f"/student/quizzes/{quiz_id}", headers=student_headers)
+    assert detail.status_code == 200
+    assert detail.json()["questions"][0]["id"] == "question-one"
+    assert "correct_index" not in detail.json()["questions"][0]
 
     res1 = client.post(
-        f"/student/quizzes/{unattempted['id']}/attempt",
-        headers=headers,
-        json={"answers": {}},
+        f"/student/quizzes/{quiz_id}/attempt",
+        headers=student_headers,
+        json={"answers": [1]},
     )
     assert res1.status_code == 201
-    assert "score" in res1.json()
+    assert res1.json()["score"] == 2
+    assert res1.json()["total"] == 2
+    points_after = client.get("/student/points", headers=student_headers).json()
+    assert points_after["current_points"] == (
+        points_before["current_points"] + points_before["award_rules"]["quiz"]
+    )
 
     res2 = client.post(
-        f"/student/quizzes/{unattempted['id']}/attempt",
-        headers=headers,
-        json={"answers": {}},
+        f"/student/quizzes/{quiz_id}/attempt",
+        headers=student_headers,
+        json={"answers": [1]},
     )
     assert res2.status_code == 409
+
+    completed = client.get(f"/student/quizzes/{quiz_id}", headers=student_headers)
+    assert completed.json()["questions"][0]["correct_index"] == 1
+    assert completed.json()["attempt"]["answers"] == {"question-one": 1}
 
 
 def test_student_todos_crud_and_isolation() -> None:

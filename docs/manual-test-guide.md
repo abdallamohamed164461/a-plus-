@@ -51,8 +51,8 @@ Try opening a doctor route as a student and a student route as a doctor. The gua
 |---|---|
 | Dashboard | Verify grading queue, deadlines, at-risk list, average rating, latest anonymous comments, and quick-action links. |
 | Courses and course detail | Verify owned courses/enrollment; create and edit a lecture and confirm the ordered course lecture list updates. |
-| Assignments and detail | Create an assignment in an owned course; open submissions, review student text and doctor-only AI score, grade within the maximum, and verify the pending badge updates. |
-| Quizzes and results | Create a quiz with choices and correct answers; open results and verify attempts, scores, and average. |
+| Assignments and detail | Create an assignment in an owned course; edit its title, description, due date, and grade limit after publishing; verify enrolled students see the changes, then review and grade submissions. |
+| Quizzes and results | Create a quiz with choices and correct answers; edit its questions, duration, and availability after publishing; verify students see the updated quiz, then open results and verify attempts, scores, and average. |
 | Attendance | Record a course session and present/absent roster; verify the one-time warning note and resulting student inbox message at the configured threshold. |
 | Students | Filter by course, review attendance/grade/monthly points, and award bonus points with valid and invalid values. |
 | Messages | Compose and send notice, warning, or suggestion messages to a course or selected students; verify the sent record and recipient count. In the **Received** tab, view incoming department admin broadcasts with unread gold dots; clicking a message displays the message body and marks it as read, decrementing the unread count and updating the sidebar and notification bell badges. |
@@ -126,12 +126,12 @@ Sign in as `dean@aplus.edu` / `Dean123` and navigate to `http://127.0.0.1:5500/s
 ### Reports (`super-admin/reports.html`)
 
 1. Open **Reports**. Confirm four tabs appear: Attendance, Submissions & Grades, Doctor Ratings, At-Risk Students.
-2. Switch the period filter (This Month / Last 30 Days / All Time) and confirm the data area reloads.
+2. Switch the period filter (Last Week / Last 30 Days / All Time) and confirm the data area reloads.
 3. Use the department drop-down to filter by one department; confirm all table rows belong to that department.
 4. Each tab: confirm the **Export CSV** button downloads a `.csv` file named `{tab}_{YYYY-MM-DD}.csv`.
 5. Open the downloaded CSV in a spreadsheet; confirm it opens without encoding errors (UTF-8 BOM), all columns are present, and cells with commas or quotes are properly escaped.
-6. Doctor Ratings tab: confirm anonymous comments appear below the summary table and no student name or AI score appears anywhere.
-7. At-Risk Students tab: confirm rows show department, course code and absence count — no student identities.
+6. Doctor Ratings tab: confirm feedback comments show each author's name below the course summary, with no AI scores.
+7. At-Risk Students tab: confirm rows show department, student name, course name and absence count.
 
 ### Announcements (`super-admin/announcements.html`)
 

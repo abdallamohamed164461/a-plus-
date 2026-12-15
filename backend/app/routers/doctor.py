@@ -8,12 +8,14 @@ from urllib.parse import urlparse
 import uuid
 import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from pydantic import AliasChoices, BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import now
 from app.core.errors import api_error
+from app.core.names import doctor_display_name
+from app.core.quiz_utils import normalize_quiz_questions
 from app.db.session import get_db
 from app.deps.auth import require_role
 from app.models.models import (
@@ -146,7 +148,13 @@ class CreateQuizRequest(BaseModel):
     duration_minutes: int = Field(..., ge=1, le=300)
     available_from: datetime
     available_to: datetime
-    questions: list[dict[str, Any]] = Field(default_factory=list)
+    questions: list[dict[str, Any]] = Field(default_factory=list, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_availability_window(self) -> "CreateQuizRequest":
+        if _to_naive(self.available_to) <= _to_naive(self.available_from):
+            raise ValueError("available_to must be after available_from.")
+        return self
 
 
 class UpdateQuizRequest(BaseModel):
@@ -154,7 +162,7 @@ class UpdateQuizRequest(BaseModel):
     duration_minutes: int | None = Field(default=None, ge=1, le=300)
     available_from: datetime | None = None
     available_to: datetime | None = None
-    questions: list[dict[str, Any]] | None = None
+    questions: list[dict[str, Any]] | None = Field(default=None, min_length=1)
 
 
 class AttendanceEntry(BaseModel):
@@ -979,6 +987,7 @@ def get_quizzes(
             "completed_count": len(attempts),
             "average_score": round(sum(scores) / len(scores), 2) if scores else None,
             "questions_count": len(quiz.questions_json or []),
+            "questions": normalize_quiz_questions(quiz.questions_json or []),
         })
     return rows
 
@@ -990,14 +999,18 @@ def create_quiz(
     db: Session = Depends(get_db),
 ) -> dict:
     _require_owned_course(db, user.id, payload.course_id)
+    available_from = _to_naive(payload.available_from)
+    available_to = _to_naive(payload.available_to)
+    if available_to <= available_from:
+        raise api_error(422, "Validation failed", {"available_to": "Must be after the opening time."})
     quiz = Quiz(
         id=f"quiz-{uuid.uuid4().hex[:12]}",
         course_id=payload.course_id,
         title=payload.title.strip(),
         duration_minutes=payload.duration_minutes,
-        available_from=_to_naive(payload.available_from),
-        available_to=_to_naive(payload.available_to),
-        questions_json=payload.questions,
+        available_from=available_from,
+        available_to=available_to,
+        questions_json=normalize_quiz_questions(payload.questions),
     )
     db.add(quiz)
     db.commit()
@@ -1016,16 +1029,20 @@ def update_quiz(
         raise api_error(404, "Quiz not found.")
     _require_owned_course(db, user.id, quiz.course_id)
 
+    available_from = _to_naive(payload.available_from) if payload.available_from is not None else quiz.available_from
+    available_to = _to_naive(payload.available_to) if payload.available_to is not None else quiz.available_to
+    if available_to <= available_from:
+        raise api_error(422, "Validation failed", {"available_to": "Must be after the opening time."})
     if payload.title is not None:
         quiz.title = payload.title.strip()
     if payload.duration_minutes is not None:
         quiz.duration_minutes = payload.duration_minutes
     if payload.available_from is not None:
-        quiz.available_from = _to_naive(payload.available_from)
+        quiz.available_from = available_from
     if payload.available_to is not None:
-        quiz.available_to = _to_naive(payload.available_to)
+        quiz.available_to = available_to
     if payload.questions is not None:
-        quiz.questions_json = payload.questions
+        quiz.questions_json = normalize_quiz_questions(payload.questions)
     db.commit()
     return {"id": quiz.id, "title": quiz.title}
 
@@ -1041,6 +1058,12 @@ def get_quiz_results(
         raise api_error(404, "Quiz not found.")
     _require_owned_course(db, user.id, quiz.course_id)
     attempts = db.scalars(select(QuizAttempt).where(QuizAttempt.quiz_id == quiz_id)).all()
+    student_ids = list({a.student_id for a in attempts})
+    students_map = (
+        {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_(student_ids))).all()}
+        if student_ids
+        else {}
+    )
     return {
         "quiz_id": quiz.id,
         "title": quiz.title,
@@ -1048,6 +1071,7 @@ def get_quiz_results(
             {
                 "id": a.id,
                 "student_id": a.student_id,
+                "student_name": students_map.get(a.student_id, ""),
                 "score": a.score,
                 "total": a.total,
                 "submitted_at": _iso(a.submitted_at),
@@ -1485,13 +1509,14 @@ def send_message(
             raise api_error(403, f"Forbidden: student {rid} is not enrolled in this course.")
 
     current_time = _utc_naive()
+    sender_name = doctor_display_name(user.full_name)
     for rid in targets:
         db.add(
             Message(
                 id=f"msg-{uuid.uuid4().hex[:12]}",
                 sender_id=user.id,
                 sender_type="doctor",
-                sender_name=user.full_name,
+                sender_name=sender_name,
                 recipient_id=rid,
                 course_id=course.id,
                 type=payload.type,
@@ -1617,12 +1642,28 @@ def get_ratings(
     lecture_avg = round(sum(r.score for r in lecture_ratings) / len(lecture_ratings), 2) if lecture_ratings else None
     section_avg = round(sum(r.score for r in section_ratings) / len(section_ratings), 2) if section_ratings else None
     lecture_rows = []
+    lecture_feedbacks = []
     for lecture in db.scalars(
         select(Lecture)
         .where(Lecture.course_id.in_(course_ids))
         .order_by(Lecture.number)
     ).all():
-        lecture_rows_ratings = [r for r in lecture_ratings if r.target_id == lecture.id]
+        lecture_rows_ratings = [
+            r
+            for r in lecture_ratings
+            if r.target_id == lecture.id or r.lecture_id == lecture.id
+        ]
+        lecture_feedbacks.extend(
+            {
+                "lecture_id": lecture.id,
+                "course_code": course_map.get(lecture.course_id).code if lecture.course_id in course_map else "",
+                "score": r.score,
+                "comment": r.comment,
+                "date": r.created_at.strftime("%Y-%m-%d"),
+                "created_at": _iso(r.created_at),
+            }
+            for r in lecture_rows_ratings
+        )
         lecture_average = (
             round(sum(r.score for r in lecture_rows_ratings) / len(lecture_rows_ratings), 2)
             if lecture_rows_ratings else None
@@ -1666,6 +1707,7 @@ def get_ratings(
             {"metric": "Section Quality", "score": section_avg},
         ],
         "lecture_ratings": lecture_rows,
+        "lecture_feedbacks": lecture_feedbacks,
         "section_ratings": section_rows,
         "doctor_feedbacks": [
             {
@@ -1703,7 +1745,7 @@ def get_profile(
     dept = db.get(Department, user.department_id) if user.department_id else None
     return {
         "id": user.id,
-        "full_name": user.full_name,
+        "full_name": doctor_display_name(user.full_name),
         "email": user.email,
         "role": user.role,
         "university_id": user.university_id,

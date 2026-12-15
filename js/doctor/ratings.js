@@ -124,10 +124,27 @@ function renderRatings() {
         comment.target_type === "lecture" &&
         comment.lecture_id === entry.lecture_id
       );
-      if (!comments.length) {
-        feedback.append(createEmptyState("No anonymous feedback for this lecture."));
+      const scores = (ratings.lecture_feedbacks || []).filter((feedbackEntry) =>
+        feedbackEntry.lecture_id === entry.lecture_id
+      );
+      if (!scores.length) {
+        feedback.append(createEmptyState("No lecture evaluations."));
       } else {
-        comments.forEach((comment) => feedback.append(createComment(comment)));
+        scores.forEach((evaluation) => {
+          const item = document.createElement("article");
+          item.className = "card rating-comment";
+          const heading = document.createElement("h4");
+          heading.textContent = `${evaluation.course_code} · Anonymous lecture evaluation`;
+          const score = document.createElement("p");
+          score.textContent = `${STRINGS.ratings.score}: ${evaluation.score} / 5`;
+          item.append(heading, score);
+          if (evaluation.comment) {
+            const comment = document.createElement("p");
+            comment.textContent = evaluation.comment;
+            item.append(comment);
+          }
+          feedback.append(item);
+        });
       }
       details.append(feedback);
       lectureList.append(details);

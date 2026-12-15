@@ -321,7 +321,7 @@ function createRatingForm(targetType, targetId, targetCourseId, headingText, lec
       }));
     } catch (error) {
       showFieldErrors(form, error, message);
-      if (error.status === 429) showToast(STRINGS.courses.ratingCooldown, { kind: "error" });
+      if (error.status === 429) showToast(error.message || STRINGS.courses.ratingCooldown, { kind: "error" });
     } finally {
       submit.disabled = false;
     }

@@ -276,16 +276,23 @@ export function handleAdminGetDoctors(db, user, query) {
   const search = query?.get("search")?.trim().toLowerCase();
   const courseId = query?.get("course_id");
   const status = query?.get("status");
-  let doctors = db.users.filter((u) => u.role === "doctor" && u.department_id === dept.id);
+  const departmentCourses = db.courses.filter((course) => course.department_id === dept.id);
+  const assignedDoctorIds = new Set(departmentCourses.map((course) => course.doctor_id).filter(Boolean));
+  let doctors;
+  if (courseId) {
+    const course = departmentCourses.find((item) => item.id === courseId);
+    if (!course) return err403();
+    doctors = db.users.filter((doctor) => doctor.id === course.doctor_id && doctor.role === "doctor");
+  } else {
+    doctors = db.users.filter((doctor) => (
+      doctor.role === "doctor"
+      && (doctor.department_id === dept.id || assignedDoctorIds.has(doctor.id))
+    ));
+  }
   if (search) {
     doctors = doctors.filter((d) => [d.full_name, d.email, d.university_id].some((value) =>
       String(value ?? "").toLowerCase().includes(search)
     ));
-  }
-  if (courseId) {
-    const course = db.courses.find((c) => c.id === courseId && c.department_id === dept.id);
-    if (!course) return err403();
-    doctors = doctors.filter((d) => course.doctor_id === d.id);
   }
   if (status === "active") doctors = doctors.filter((d) => !d.disabled);
   if (status === "disabled") doctors = doctors.filter((d) => d.disabled);
@@ -295,7 +302,8 @@ export function handleAdminGetDoctors(db, user, query) {
     email: d.email,
     university_id: d.university_id,
     disabled: Boolean(d.disabled),
-    courses: db.courses
+    is_external: d.department_id !== dept.id,
+    courses: departmentCourses
       .filter((c) => c.doctor_id === d.id)
       .map((c) => ({ id: c.id, code: c.code, title: c.title })),
   }));
