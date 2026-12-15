@@ -282,7 +282,6 @@ See [`docs/manual-test-guide.md`](./docs/manual-test-guide.md) for per-page chec
 
 ---
 
-## 👤 Author
 
 ## 👥 Team
 
