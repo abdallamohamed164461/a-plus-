@@ -1,5 +1,4 @@
-
-
+##**A Plus**
 Four role-based portals, instant AI feedback on submissions, and automated attendance warnings, built around **n8n automation** with **pure HTML, CSS, and vanilla JavaScript**. Zero libraries, zero build tools.
 
 
