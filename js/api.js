@@ -61,7 +61,8 @@ async function realLogin(identifier, password) {
     let message = "Request failed";
     try {
       const data = await response.json();
-      message = data.detail || data.message || message;
+      const detail = data.detail;
+      message = (typeof detail === "string" ? detail : detail?.message) || data.message || message;
     } catch {
       // Use fallback message if JSON parse fails
     }

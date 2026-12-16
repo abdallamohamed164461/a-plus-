@@ -66,6 +66,8 @@ class User(IdModel):
     university_id: Mapped[Optional[str]] = mapped_column(String(50), unique=True, nullable=True)
     academic_level: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     disabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DATETIME(fsp=6), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)
 
 
@@ -467,4 +469,23 @@ class Roadmap(IdModel):
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     steps_json: Mapped[list[Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)
+
+
+class LoginLog(IdModel):
+    """Audit trail for every login attempt (success and failure)."""
+    __tablename__ = "login_logs"
+    __table_args__ = (
+        Index("ix_login_logs_identifier", "identifier"),
+        Index("ix_login_logs_created_at", "created_at"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    identifier: Mapped[str] = mapped_column(String(120), nullable=False)
+    user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    ip_address: Mapped[str] = mapped_column(String(45), nullable=False)
+    success: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    reason: Mapped[str] = mapped_column(String(120), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)

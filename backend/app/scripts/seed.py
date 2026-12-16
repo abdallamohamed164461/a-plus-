@@ -18,6 +18,7 @@ from app.models.models import (
     Department,
     Enrollment,
     Lecture,
+    LoginLog,
     Message,
     PointsLedger,
     Quiz,
@@ -367,6 +368,7 @@ def reset_seed() -> None:
     data = load_seed_json()
     with SessionLocal() as db:
         for model in (
+            LoginLog,
             Roadmap,
             Setting,
             Todo,
