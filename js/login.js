@@ -139,6 +139,7 @@ const MESSAGES = {
   passwordRequired:   "Enter your password.",
   invalidCredentials: "The email/ID or password is incorrect. Check them and try again.",
   accountDisabled:    "This account is disabled. Contact your college administrator.",
+  accountLocked:      "Too many failed attempts. Your account is locked for 4 hours.",
   network:            "Can't reach the server. Check your connection and try again.",
   unknown:            "Something went wrong. Try again in a moment.",
   unknownRole:        "Your account has no access level yet. Contact your college administrator.",
@@ -184,6 +185,7 @@ function messageFor(error) {
   if (!(error instanceof ApiError)) return MESSAGES.unknown;
   if (error.status === 401) return MESSAGES.invalidCredentials;
   if (error.status === 403) return MESSAGES.accountDisabled;
+  if (error.status === 429) return error.message || MESSAGES.accountLocked;
   if (error.status === 0)   return MESSAGES.network;
   return MESSAGES.unknown;
 }
