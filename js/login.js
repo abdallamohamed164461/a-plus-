@@ -3,7 +3,7 @@
  * Flow: validate input → call api.login → save session → redirect by role.
  */
 import { login, saveSession, ApiError } from "./api.js";
-import { BRANDING, ROLE_ROUTES, STORAGE_KEYS, SPLASH_LOGIN_MINIMUM_MS } from "./config.js";
+import { API_BASE_URL, BRANDING, ROLE_ROUTES, STORAGE_KEYS, SPLASH_LOGIN_MINIMUM_MS } from "./config.js";
 import { showSplash } from "./core/splash.js";
 import { STRINGS } from "./config/strings.js";
 import { getDashboardSummary, getProfile as getStudentProfile } from "./api/student-api.js";
@@ -246,3 +246,89 @@ form.addEventListener("submit", async (event) => {
     setLoading(false);
   }
 });
+
+/* ---------- Student Create Account (Register) & Auth Tabs ---------- */
+const tabLogin          = document.getElementById("tab-login");
+const tabRegister       = document.getElementById("tab-register");
+const registerForm      = document.getElementById("register-form");
+const registerError     = document.getElementById("register-error");
+const registerSuccess   = document.getElementById("register-success");
+const regName           = document.getElementById("reg-name");
+const regEmail          = document.getElementById("reg-email");
+const regPassword       = document.getElementById("reg-password");
+const regConfirm        = document.getElementById("reg-confirm-password");
+const registerBtn       = document.getElementById("register-btn");
+
+function switchAuthTab(mode) {
+  const isLogin = mode === "login";
+  form.hidden = !isLogin;
+  registerForm.hidden = isLogin;
+  tabLogin.classList.toggle("is-active", isLogin);
+  tabRegister.classList.toggle("is-active", !isLogin);
+  tabLogin.setAttribute("aria-selected", String(isLogin));
+  tabRegister.setAttribute("aria-selected", String(!isLogin));
+  registerError.hidden = true;
+  registerSuccess.hidden = true;
+}
+
+if (tabLogin && tabRegister && registerForm) {
+  tabLogin.addEventListener("click", () => switchAuthTab("login"));
+  tabRegister.addEventListener("click", () => switchAuthTab("register"));
+
+  document.querySelectorAll(".reg-eye-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetInput = document.getElementById(btn.dataset.target);
+      if (!targetInput) return;
+      const isHidden = targetInput.type === "password";
+      targetInput.type = isHidden ? "text" : "password";
+      btn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+    });
+  });
+
+  registerForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    registerError.hidden = true;
+    registerSuccess.hidden = true;
+
+    if (regPassword.value !== regConfirm.value) {
+      registerError.textContent = "Passwords do not match.";
+      registerError.hidden = false;
+      regConfirm.focus();
+      return;
+    }
+
+    registerBtn.disabled = true;
+    registerBtn.textContent = "Creating...";
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: regName.value.trim(),
+          email: regEmail.value.trim(),
+          password: regPassword.value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const detail = data.detail;
+        const msg = (typeof detail === "string" ? detail : detail?.message) || data.message || "Registration failed.";
+        registerError.textContent = msg;
+        registerError.hidden = false;
+        return;
+      }
+      identifier.value = regEmail.value.trim();
+      regPassword.value = "";
+      regConfirm.value = "";
+      switchAuthTab("login");
+      setFormError(null);
+      password.focus();
+    } catch {
+      registerError.textContent = MESSAGES.network;
+      registerError.hidden = false;
+    } finally {
+      registerBtn.disabled = false;
+      registerBtn.textContent = "Create student account";
+    }
+  });
+}

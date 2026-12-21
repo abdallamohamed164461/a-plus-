@@ -59,6 +59,11 @@
         <h1>Welcome</h1>
         <p class="subtitle">Sign in to continue your learning journey.</p>
 
+        <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button id="tab-login" type="button" class="auth-tab is-active" role="tab" aria-selected="true">Log in</button>
+          <button id="tab-register" type="button" class="auth-tab" role="tab" aria-selected="false">Sign up</button>
+        </div>
+
         <!--
           novalidate: شيلنا الـ browser validation الافتراضي.
           لأننا بنعمل validation يدوي في login.js بنعرض فيه
@@ -162,6 +167,38 @@
         -->
         <p class="note">Accounts are created by your college administrator.</p>
         <p class="note">Password policy: at least 8 characters with uppercase, lowercase, number, and symbol.</p>
+
+        <form id="register-form" autocomplete="off" novalidate hidden>
+          <div id="register-error" class="form-error" role="alert" hidden></div>
+          <div id="register-success" class="note" style="color:#15803d;font-weight:600;margin:0 0 14px;" hidden></div>
+          <div class="field">
+            <label for="reg-name">Full name</label>
+            <input id="reg-name" type="text" placeholder="e.g. Ali Hassan" required>
+          </div>
+          <div class="field">
+            <label for="reg-email">Email</label>
+            <input id="reg-email" type="text" inputmode="email" autocomplete="off" placeholder="e.g. ali@aplus.edu" required>
+          </div>
+          <div class="field">
+            <label for="reg-password">Password</label>
+            <div class="password-wrap">
+              <input id="reg-password" type="password" autocomplete="new-password" placeholder="8+ chars, A-Z, a-z, 0-9, symbol" required>
+              <button type="button" class="toggle reg-eye-toggle" data-target="reg-password" aria-label="Show password">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="reg-confirm-password">Confirm password</label>
+            <div class="password-wrap">
+              <input id="reg-confirm-password" type="password" autocomplete="new-password" placeholder="Re-enter your password" required>
+              <button type="button" class="toggle reg-eye-toggle" data-target="reg-confirm-password" aria-label="Show password">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <button id="register-btn" class="btn" type="submit">Create student account</button>
+        </form>
       </div>
     </section>
 
