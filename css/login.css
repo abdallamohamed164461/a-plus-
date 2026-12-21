@@ -225,3 +225,29 @@ input[aria-invalid="true"] { border-color: var(--error); }   /* set from JS on v
   border-top: 3px solid #94a3b8;
   box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.18);
 }
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background: #e6eff8;
+  border-radius: var(--radius);
+}
+
+.auth-tab {
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  padding: 10px 12px;
+  font: 600 14px var(--font-body);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.auth-tab.is-active {
+  background: var(--primary);
+  color: #fff;
+}
