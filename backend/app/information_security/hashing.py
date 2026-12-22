@@ -1,23 +1,18 @@
-"""
-تشفير كلمة المرور من الصفر (بدون hashlib أو hmac أو أي مكتبة جاهزة).
-المعايير المستخدمة:
-1. SHA-256 (حسب معيار FIPS 180-4).
-2. HMAC-SHA256 (حسب معيار RFC 2104 / RFC 4231).
-3. PBKDF2-HMAC-SHA256 بـ 10,000 تكرار (حسب معيار NIST SP 800-132).
-صيغة التخزين: iterations$salt$hash
-"""
 import os
 
 # عدد التكرارات الافتراضي في PBKDF2
 DEFAULT_ITERATIONS = 10000
 
-# القيم الأولية الثابتة في معيار FIPS 180-4 (الجذر التربيعي لأول 8 أعداد أولية)
+# first 8 prime , then take num by num , sqrt of num , then we take Decimal Digits then 
+# make mult this by 2 power 32 , take hexa_decimal of this num
 H_INIT = [
     0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
     0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19,
 ]
 
-# ثوابت الجولات الـ 64 في معيار FIPS 180-4 (الجذر التكعيبي لأول 64 عدد أولي)
+# first 64 prime , then take num by num , cubic root of num , then we take Decimal Digits then 
+# make mult this by 2 power 32 , take hexa_decimal of this num
+
 K_CONSTANTS = [
     0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5, 0x3956C25B, 0x59F111F1, 0x923F82A4, 0xAB1C5ED5,
     0xD807AA98, 0x12835B01, 0x243185BE, 0x550C7DC3, 0x72BE5D74, 0x80DEB1FE, 0x9BDC06A7, 0xC19BF174,
@@ -30,14 +25,19 @@ K_CONSTANTS = [
 ]
 
 
-def rotate_right(value: int, bits: int) -> int:
-    """تدوير بتات الرقم لليمين داخل 32 بت (ROTR)."""
-    return ((value >> bits) | (value << (32 - bits))) & 0xFFFFFFFF
+def rotate_right(value, bits):
+    right = value >> bits
+    left = value << (32 - bits)
+
+    result = right | left
+
+    return result & 0xFFFFFFFF
+
 
 
 def sha256_bytes(data: bytes) -> bytes:
-    """تنفيذ كامل لـ SHA-256 حسب FIPS 180-4 وإرجاع 32 بايت."""
-    # 1. تجهيز الرسالة (Padding): إضافة بت 1 (0x80) ثم أصفار ثم الطول بالبت في 8 بايت
+
+    
     bit_length = len(data) * 8
     padded = bytearray(data)
     padded.append(0x80)
@@ -47,7 +47,6 @@ def sha256_bytes(data: bytes) -> bytes:
 
     h = list(H_INIT)
 
-    # 2. معالجة كل بلوك بحجم 64 بايت (512 بت)
     offset = 0
     while offset < len(padded):
         block = padded[offset : offset + 64]
@@ -61,36 +60,99 @@ def sha256_bytes(data: bytes) -> bytes:
             i += 4
 
         # توسيع الـ 16 كلمة إلى 64 كلمة
+
         i = 16
+
         while i < 64:
-            s0 = rotate_right(w[i - 15], 7) ^ rotate_right(w[i - 15], 18) ^ (w[i - 15] >> 3)
-            s1 = rotate_right(w[i - 2], 17) ^ rotate_right(w[i - 2], 19) ^ (w[i - 2] >> 10)
-            w.append((w[i - 16] + s0 + w[i - 7] + s1) & 0xFFFFFFFF)
+            x = w[i - 15]
+
+            a = rotate_right(x, 7)
+            b = rotate_right(x, 18)
+            c = x >> 3
+
+            s0 = a ^ b ^ c
+
+            y = w[i - 2]
+
+            a = rotate_right(y, 17)
+            b = rotate_right(y, 19)
+            c = y >> 10
+
+            s1 = a ^ b ^ c
+
+            
+            new_word = w[i - 16] + s0 + w[i - 7] + s1
+
+            new_word = new_word & 0xFFFFFFFF
+
+            w.append(new_word)
+
             i += 1
+
 
         a, b, c, d, e, f, g, hh = h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]
 
-        # 3. تنفيذ 64 جولة ضغط
-        i = 0
-        while i < 64:
-            s1 = rotate_right(e, 6) ^ rotate_right(e, 11) ^ rotate_right(e, 25)
-            ch = (e & f) ^ ((~e) & g)
-            temp1 = (hh + s1 + ch + K_CONSTANTS[i] + w[i]) & 0xFFFFFFFF
+    
 
-            s0 = rotate_right(a, 2) ^ rotate_right(a, 13) ^ rotate_right(a, 22)
-            maj = (a & b) ^ (a & c) ^ (b & c)
-            temp2 = (s0 + maj) & 0xFFFFFFFF
+        i = 0
+        # هنا كل الفكره اننا هنلوب علشان نغير ال ٨ 
+        while i < 64:
+
+            
+            x = rotate_right(e, 6)
+            y = rotate_right(e, 11)
+            z = rotate_right(e, 25)
+
+            s1 = x ^ y ^ z
+
+            
+            p1 = e & f
+            p2 = (~e) & g
+
+            ch = p1 ^ p2
+
+            
+            temp1 = hh + s1 + ch + K_CONSTANTS[i] + w[i]
+            temp1 = temp1 & 0xFFFFFFFF
+
+            
+            x = rotate_right(a, 2)
+            y = rotate_right(a, 13)
+            z = rotate_right(a, 22)
+
+            s0 = x ^ y ^ z
+
+            
+            p1 = a & b
+            p2 = a & c
+            p3 = b & c
+
+            maj = p1 ^ p2 ^ p3
+
+            
+            temp2 = s0 + maj
+            temp2 = temp2 & 0xFFFFFFFF
+
+            
+            new_a = temp1 + temp2
+            new_a = new_a & 0xFFFFFFFF
+
+            new_e = d + temp1
+            new_e = new_e & 0xFFFFFFFF
 
             hh = g
             g = f
             f = e
-            e = (d + temp1) & 0xFFFFFFFF
+            e = new_e
+
             d = c
             c = b
             b = a
-            a = (temp1 + temp2) & 0xFFFFFFFF
+            a = new_a
+
             i += 1
 
+        # enumerate=> values + indexs هنا دي بترجع ال 
         for idx, val in enumerate((a, b, c, d, e, f, g, hh)):
             h[idx] = (h[idx] + val) & 0xFFFFFFFF
 
@@ -100,74 +162,143 @@ def sha256_bytes(data: bytes) -> bytes:
     return bytes(out)
 
 
-def sha256_hex(data: bytes) -> str:
-    """إرجاع بصمة SHA-256 كنص Hex (64 حرف)."""
-    return sha256_bytes(data).hex()
+def sha256_hex(data):
+    hash_bytes = sha256_bytes(data)
+    hash_hex = hash_bytes.hex()
+    return hash_hex
 
 
-def hmac_sha256(key: bytes, message: bytes) -> bytes:
-    """تنفيذ HMAC-SHA256 من الصفر: H((K' XOR opad) || H((K' XOR ipad) || message))."""
-    block_size = 64  # حجم بلوك SHA-256 بالبايت
 
-    # إذا كان المفتاح أطول من 64 بايت نعمل له Hash أولاً
+def hmac_sha256(key, message):
+
+    # Step 1: Define SHA-256 block size
+    block_size = 64
+
+    # Step 2: If key is longer than 64 bytes, hash it
     if len(key) > block_size:
         key = sha256_bytes(key)
-    # إذا كان أقصر من 64 بايت نكمله بأصفار
+
+    # Step 3: Add zeros until key becomes 64 bytes
     if len(key) < block_size:
-        key = key + b"\x00" * (block_size - len(key))
+        zeros_needed = block_size - len(key)
+        key = key + (b"\x00" * zeros_needed)
 
-    # تجهيز ipad (0x36) و opad (0x5c)
-    inner_key = bytes(b ^ 0x36 for b in key)
-    outer_key = bytes(b ^ 0x5C for b in key)
+    # Step 4: Prepare inner key using XOR with 0x36
+    inner_key = bytearray()
 
-    inner_hash = sha256_bytes(inner_key + message)
-    return sha256_bytes(outer_key + inner_hash)
+    for byte in key:
+        new_byte = byte ^ 0x36
+        inner_key.append(new_byte)
+
+    # Step 5: Prepare outer key using XOR with 0x5C
+    outer_key = bytearray()
+
+    for byte in key:
+        new_byte = byte ^ 0x5C
+        outer_key.append(new_byte)
+
+    # Step 6: Calculate inner hash
+    inner_data = bytes(inner_key) + message
+    inner_hash = sha256_bytes(inner_data)
+
+    # Step 7: Calculate final hash
+    outer_data = bytes(outer_key) + inner_hash
+    final_hash = sha256_bytes(outer_data)
+
+    return final_hash
 
 
-def pbkdf2_hmac_sha256(password: bytes, salt: bytes, iterations: int, dk_len: int = 32) -> bytes:
-    """تنفيذ PBKDF2-HMAC-SHA256 من الصفر بعدد تكرارات محدد."""
+
+def pbkdf2_hmac_sha256(password, salt, iterations, dk_len=32):
+
+    # Step 1: Prepare variables
     blocks = []
     block_index = 1
     total_len = 0
 
+    # Step 2: Generate blocks until we get enough bytes
     while total_len < dk_len:
-        # U1 = HMAC(password, salt || INT_32_BE(block_index))
-        u = hmac_sha256(password, salt + block_index.to_bytes(4, "big"))
+
+        # Step 3: Convert block index to 4 bytes (Big Endian)
+        index_bytes = block_index.to_bytes(4, "big")
+
+        # Step 4: Calculate the first HMAC
+        data = salt + index_bytes
+        u = hmac_sha256(password, data)
+
+        # Step 5: Initialize T with the first U
         t = bytearray(u)
 
-        # تكرار من 2 إلى iterations وعمل XOR لكل ناتج مع T
+        # Step 6: Repeat HMAC according to iterations
         i = 2
+
         while i <= iterations:
+
             u = hmac_sha256(password, u)
+
+            # XOR the new U with T
             j = 0
+
             while j < len(t):
-                t[j] ^= u[j]
+                t[j] = t[j] ^ u[j]
                 j += 1
+
             i += 1
 
+        # Step 7: Save the generated block
         blocks.append(bytes(t))
-        total_len += len(t)
+
+        total_len = total_len + len(t)
+
+        # Move to the next block
         block_index += 1
 
-    return b"".join(blocks)[:dk_len]
+    # Step 8: Combine all blocks
+    result = b""
+
+    for block in blocks:
+        result = result + block
+
+    # Return exactly the requested length
+    return result[:dk_len]
 
 
-def constant_time_equals(a: str, b: str) -> bool:
-    """مقارنة نصين بزمن ثابت يدوياً (بدون ==) لمنع Timing Attacks."""
+
+def constant_time_equals(a, b):
+
+    # Step 1: Check if both strings have the same length
     if len(a) != len(b):
         return False
+
+    # Step 2: Create a variable to store differences
     diff = 0
-    i = 0
-    while i < len(a):
-        diff |= ord(a[i]) ^ ord(b[i])
-        i += 1
-    return diff == 0
+
+    # Step 3: Compare every character
+    for i in range(len(a)):
+
+        char1 = ord(a[i])
+        char2 = ord(b[i])
+
+        result = char1 ^ char2
+
+        diff = diff | result
+
+    # Step 4: If diff is zero, strings are equal
+    if diff == 0:
+        return True
+    else:
+        return False
+
 
 
 def hash_password(password: str, iterations: int = DEFAULT_ITERATIONS) -> str:
     """توليد Salt عشوائي وحساب PBKDF2-HMAC-SHA256 وتخزينه بصيغة iterations$salt$hash."""
     salt_hex = os.urandom(16).hex()
-    dk = pbkdf2_hmac_sha256(password.encode("utf-8"), salt_hex.encode("utf-8"), iterations, 32)
+    dk = pbkdf2_hmac_sha256(
+        password.encode("utf-8"),
+        salt_hex.encode("utf-8"),
+        iterations,
+        32)
     return f"{iterations}${salt_hex}${dk.hex()}"
 
 
@@ -182,6 +313,9 @@ def verify_password(password: str, stored_hash: str) -> bool:
         iterations = int(parts[0])
     except ValueError:
         return False
+    
+    
     salt_hex, expected_hex = parts[1], parts[2]
+    
     dk = pbkdf2_hmac_sha256(password.encode("utf-8"), salt_hex.encode("utf-8"), iterations, 32)
     return constant_time_equals(dk.hex(), expected_hex)
