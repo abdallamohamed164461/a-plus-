@@ -1,0 +1,40 @@
+
+@startuml
+title Attendance Management - A+ Sigma LMS
+
+actor Doctor
+participant AttendancePage
+participant AttendanceController
+participant AttendanceService
+database Database
+participant "n8n Workflow" as n8n
+
+Doctor -> AttendancePage : Open attendance page
+AttendancePage -> AttendanceController : getStudents(courseId)
+AttendanceController -> AttendanceService : getStudents(courseId)
+AttendanceService -> Database : Retrieve enrolled students
+Database --> AttendanceService : Students list
+AttendanceService --> AttendanceController : Students list
+AttendanceController --> AttendancePage : Display students
+
+Doctor -> AttendancePage : Mark student attendance
+AttendancePage -> AttendanceController : saveAttendance(studentId, status)
+AttendanceController -> AttendanceService : recordAttendance(studentId, status)
+AttendanceService -> Database : Save attendance record
+Database --> AttendanceService : Record saved
+
+alt Student is absent
+    AttendanceService -> Database : Count student absences
+    Database --> AttendanceService : Absence count
+
+    alt Absence count >= 2
+        AttendanceService -> n8n : Send absence alert
+        n8n --> AttendanceService : Alert processed
+    end
+end
+
+AttendanceService --> AttendanceController : Attendance saved
+AttendanceController --> AttendancePage : Display confirmation
+AttendancePage --> Doctor : Show success message
+
+@enduml

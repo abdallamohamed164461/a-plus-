@@ -1,107 +1,168 @@
 @startuml
-title A Plus Academy 
+
+A_Plus_Academy_UseCase
+title A Plus Academy - Use Case Diagram
 left to right direction
+skinparam shadowing false
+skinparam actorStyle awesome
 
-actor "Super Admin" as SA
-actor "Department Admin" as Dep_A
-actor "Doctor"as Dr
-actor "Student"as Stu
-actor "n8n Automation" as AI
+skinparam usecase {
 
-rectangle "A Plus Academy" {
-
-package " Administration " {
-
-usecase "	Manage Departments " as SA1
-usecase " Manage Users " as SA2
-usecase " Assign Department Admins " as SA3
+  BackgroundColor #FDFDFD
+  BorderColor #2E5597
+  ArrowColor #444444
 
 }
 
-package " CO-Admin " {
+skinparam rectangle {
 
-usecase " Manage Department " as Dep_A1
-usecase " Manage Students " as Dep_A2
-usecase " Manage Doctors " as Dep_A3
-usecase " Review Market Content " as Dep_A4
-usecase " View Monthly Ranking " as Dep_A5
+  BackgroundColor #F4F7FB
+  BorderColor #9FB3D1
 
 }
+ 
+=========================== Actors ===============================
 
-package " Academic Activities " {
+actor Super_Admin
+actor Department_Admin
+actor Doctor
+actor Students
+actor n8n_Automation
+actor AI_Service
+ 
+============================ System ==============================
 
-usecase " Manage Course Materials " as Dr1
-usecase " Create Quiz " as Dr2
-usecase " Create Assignment " as Dr3
-usecase " Record Attendance " as Dr4
-usecase " Grade Submissions " as Dr5
-usecase " Publish Market Content " as Dr6
+rectangle "A Plus Academy System" {
+
+  rectangle "Authentication" {  usecase "Login" as Login  }
+ 
+  rectangle "Administration" {
+
+    usecase "Manage Departments" as ManageDepts
+    usecase "Manage Semesters" as ManageSems
+    usecase "Create Department Admin" as CreateDA
+    usecase "Manage Users\n(Doctors / Students)" as ManageUsers
+    usecase "Manage Courses" as ManageCourses
+    usecase "Create Course Offering" as CreateOffering
+    usecase "Assign Doctor to Offering" as AssignDoctor
+    usecase "Enroll Students" as EnrollStudents
+
+  }
+ 
+  rectangle "Course Content" {
+
+    usecase "Upload Lecture Material" as UploadMaterial
+    usecase "View My Courses" as ViewCourses
+    usecase "View Lecture Materials" as ViewMaterials
+    usecase "Publish Market Info" as PublishMarket
+    usecase "View Market Info" as ViewMarket
+
+  }
+ 
+  rectangle "Assessments" {
+
+    usecase "Create Quiz (MCQ)" as CreateQuiz
+    usecase "Create Assignment" as CreateAssignment
+    usecase "Solve Quiz Online" as SolveQuiz
+    usecase "Submit Assignment" as SubmitAssignment
+    usecase "Auto-Grade MCQ" as AutoGrade
+    usecase "Generate AI Feedback" as GenFeedback
+    usecase "Review Submissions" as ReviewSubs
+    usecase "View AI Suggested Score" as ViewSuggested
+    usecase "Grade Submission" as GradeSub
+    usecase "View AI Feedback" as ViewFeedback
+    usecase "View Grades" as ViewGrades
+
+  }
+ 
+  rectangle "Attendance" {
+
+    usecase "Record Attendance" as RecordAtt
+    usecase "View My Attendance" as ViewAtt
+
+  }
+ 
+  rectangle "Gamification" {
+
+    usecase "Award Points and Badges" as AwardPoints
+    usecase "View Points and Badges" as ViewPoints
+    usecase "View Leaderboard" as ViewBoard
+
+  }
+ 
+  rectangle "Notifications" {
+
+    usecase "Send Absence Warning" as AbsenceWarn
+    usecase "Send Deadline Reminder" as DeadlineRem
+    usecase "Send Weekly Summary" as WeeklySum
+    usecase "View Notifications" as ViewNotifs
+
+  }
 
 }
+ 
+================= Actor generalization =================
 
-package " Receiver " {
+Department_Admin <|-- Super_Admin
+ 
+======================= Login ==========================
 
-usecase " View Courses " as Stu1
-usecase " Access Lectures " as Stu2
-usecase " Solve Quiz " as Stu3
-usecase " Submit Assignment " as Stu4
-usecase " View Attendance " as Stu5
-usecase " View Grades " as Stu6
-usecase " View Dashboard " as Stu7
-usecase " View Market " as Stu8
-usecase " Upload File " as Stu9
+Super_Admin --> Login
+Department_Admin --> Login
+Doctor --> Login
+Students --> Login
+ 
+================= Super Admin / Department Admin =================
 
-}
+Super_Admin --> ManageDepts
+Super_Admin --> ManageSems
+Super_Admin --> CreateDA
+Department_Admin --> ManageUsers
+Department_Admin --> ManageCourses
+Department_Admin --> CreateOffering
+Department_Admin --> AssignDoctor
+Department_Admin --> EnrollStudents
+ 
+============================== Doctor ==============================
 
-package " Assistant " {
+Doctor --> UploadMaterial
+Doctor --> CreateQuiz
+Doctor --> CreateAssignment
+Doctor --> RecordAtt
+Doctor --> ReviewSubs
+Doctor --> GradeSub
+Doctor --> PublishMarket
+ 
+============================ Student ================================
 
-usecase " Send Absence Warning " as AI1
-usecase " Send Deadline Reminder " as AI2
-usecase " Send Weekly Summary " as AI3
-usecase " AI Feedback " as AI4
+Students --> ViewCourses
+Students --> ViewMaterials
+Students --> SolveQuiz
+Students --> SubmitAssignment
+Students --> ViewFeedback
+Students --> ViewGrades
+Students --> ViewAtt
+Students --> ViewPoints
+Students --> ViewBoard
+Students --> ViewMarket
+Students --> ViewNotifs
+ 
+========================== Include / Extend =========================
 
-}
+SolveQuiz ..> AutoGrade : <<include>>
+SolveQuiz ..> AwardPoints : <<include>>
+SubmitAssignment ..> AwardPoints : <<include>>
+RecordAtt ..> AwardPoints : <<include>>
+GradeSub ..> ReviewSubs : <<include>>
+ViewSuggested ..> ReviewSubs : <<extend>>
+GenFeedback ..> SubmitAssignment : <<extend>>
+ 
+======================== External systems =========================
 
-
-SA ..> SA1 
-SA ..> SA2 
-SA ..> SA3 
-
-Dep_A ..> Dep_A1 
-Dep_A ..> Dep_A2 
-Dep_A ..> Dep_A3 
-Dep_A ..> Dep_A4 
-Dep_A ..> Dep_A5
-
-Dr ..> Dr1 
-Dr ..> Dr2 
-Dr ..> Dr3 
-Dr ..> Dr4 
-Dr ..> Dr5 
-Dr ..> Dr6 
-
-Stu ..> Stu1 
-Stu ..> Stu2 
-Stu ..> Stu3 
-Stu ..> Stu4 
-Stu ..> Stu5 
-Stu ..> Stu6 
-Stu ..> Stu7 
-Stu ..> Stu8 
-Stu ..> Stu9
-
-AI ..> AI1 
-AI ..> AI2 
-AI ..> AI3 
-AI ..> AI4 
-
-left to right direction
-skinparam backgroundColor White 
-skinparam defaultFontName Arial
-skinparam defaultFontSize 14
-skinparam defaultFontColor Black 
-skinparam usecaseBorderColor Black 
-skinparam usecaseBackgroundColor White 
-skinparam actor BorderColor Black
+AI_Service --> GenFeedback
+n8n_Automation --> AbsenceWarn
+n8n_Automation --> DeadlineRem
+n8n_Automation --> WeeklySum
 
 @enduml
+ 

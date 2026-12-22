@@ -1,0 +1,37 @@
+
+@startuml
+title Exam Submission - A+ Sigma LMS
+
+actor Student
+participant ExamPage
+participant ExamController
+participant ExamService
+database Database
+participant AIService
+
+Student -> ExamPage : Open available exam
+ExamPage -> ExamController : getExam(examId)
+ExamController -> ExamService : loadExam(examId)
+ExamService -> Database : Retrieve exam and questions
+Database --> ExamService : Exam details
+ExamService --> ExamController : Exam details
+ExamController --> ExamPage : Display exam
+
+Student -> ExamPage : Answer MCQ questions
+Student -> ExamPage : Submit exam
+ExamPage -> ExamController : submitExam(examId, answers)
+ExamController -> ExamService : saveSubmission(examId, answers)
+ExamService -> Database : Save student answers
+Database --> ExamService : Submission saved
+
+ExamService -> AIService : generateFeedback(answers)
+AIService --> ExamService : AI feedback without grade
+
+ExamService -> Database : Save feedback
+Database --> ExamService : Feedback saved
+
+ExamService --> ExamController : Submission completed
+ExamController --> ExamPage : Display confirmation and feedback
+ExamPage --> Student : Show submission result
+
+@enduml
